@@ -1,0 +1,220 @@
+#!/usr/bin/env bash
+set -u
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/agent-kit-tests.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+
+passed=0
+failed=0
+OUT=""
+CODE=0
+
+run() {
+  OUT="$("$@" 2>&1)"
+  CODE=$?
+}
+
+expect() {
+  local name="$1" want_code="$2" want_text="$3"
+  if [ "$CODE" != "$want_code" ]; then
+    printf 'FAIL  %s: exit %s, wanted %s\n%s\n' "$name" "$CODE" "$want_code" "$OUT"
+    failed=$((failed + 1))
+  elif [ -n "$want_text" ] && ! printf '%s' "$OUT" | grep -qF -- "$want_text"; then
+    printf 'FAIL  %s: output lacks "%s"\n%s\n' "$name" "$want_text" "$OUT"
+    failed=$((failed + 1))
+  else
+    printf 'ok    %s\n' "$name"
+    passed=$((passed + 1))
+  fi
+}
+
+holds() {
+  local name="$1"
+  shift
+  if "$@"; then
+    printf 'ok    %s\n' "$name"
+    passed=$((passed + 1))
+  else
+    printf 'FAIL  %s\n' "$name"
+    failed=$((failed + 1))
+  fi
+}
+
+new_kit() {
+  local dir="$WORK/$1"
+  mkdir -p "$dir/home/.claude"
+  cp -R "$REPO/kit" "$dir/kit"
+  KIT="$dir/kit"
+  export HOME="$dir/home"
+}
+
+set_up() {
+  sed -i 's/^Setup: not done$/Setup: done 2026-01-01/' "$KIT/core.md"
+}
+
+ready_kit() {
+  new_kit "$1"
+  set_up
+  run bash "$KIT/bin/install" claude
+}
+
+full_plan() {
+  cat > "$1" <<'PLAN'
+# Fix the mic echo
+
+## Record
+
+Agreed: "yes do that" (2026-01-01)
+Proof: recorded ten seconds and heard no echo
+Review: approved 2026-01-01, 1 round
+Undo: load the scene collection copy named before-echo-fix
+Sent: (not yet)
+PLAN
+}
+
+new_kit fresh
+run bash "$KIT/bin/check"
+expect "check fails on a kit that was never set up" 1 "setup has not been run"
+
+run bash "$KIT/bin/install" claude
+expect "install refuses before setup" 1 "Run setup first"
+holds "install before setup writes nothing" test ! -e "$HOME/.claude/CLAUDE.md"
+
+new_kit notinstalled
+set_up
+run bash "$KIT/bin/check"
+expect "check fails when core is set up but not installed" 1 "not installed anywhere"
+
+ready_kit good
+expect "install writes the Claude file" 0 "installed Claude"
+holds "the installed file names the kit folder, not the placeholder" \
+  grep -qF "$KIT/skills/design/SKILL.md" "$HOME/.claude/CLAUDE.md"
+holds "no placeholder is left in the installed file" \
+  bash -c '! grep -qF "{KIT}" "$1"' _ "$HOME/.claude/CLAUDE.md"
+run bash "$KIT/bin/check"
+expect "check passes on the shipped kit once set up and installed" 0 "check passed"
+
+run bash "$KIT/bin/install" claude
+expect "install can be run twice" 0 "installed Claude"
+holds "a second install records the target once" test "$(wc -l < "$KIT/.installed")" = 1
+
+ready_kit big
+for _ in $(seq 1 950); do printf 'word '; done >> "$KIT/core.md"
+run bash "$KIT/bin/check"
+expect "check fails a core file over its limit" 1 "the limit is 900"
+
+ready_kit pointer
+printf '\nRead `skills/gone/SKILL.md` first.\n' >> "$KIT/core.md"
+run bash "$KIT/bin/check"
+expect "check fails a pointer to a file that is not there" 1 "points to skills/gone/SKILL.md"
+
+ready_kit drift
+printf '\nA line added by hand.\n' >> "$HOME/.claude/CLAUDE.md"
+run bash "$KIT/bin/check"
+expect "check fails when the installed copy was edited" 1 "does not match core.md"
+
+ready_kit stale
+printf '\nA new line in the kit.\n' >> "$KIT/core.md"
+run bash "$KIT/bin/check"
+expect "check fails when core changed after install" 1 "does not match core.md"
+
+ready_kit nolimits
+rm "$KIT/bin/limits"
+run bash "$KIT/bin/check"
+expect "check says it cannot check without the limits" 2 "CANNOT CHECK"
+
+ready_kit projects
+mkdir -p "$WORK/projects/stream/decisions" "$WORK/projects/stream/plans" "$WORK/projects/stream/notes"
+printf '# Stream\n\nThe overlay my viewers see.\n\nBefore touching audio, read `notes/audio.md`.\n' > "$WORK/projects/stream/AGENTS.md"
+printf 'audio notes\n' > "$WORK/projects/stream/notes/audio.md"
+printf -- '- Stream | %s | the overlay\n' "$WORK/projects/stream" >> "$KIT/projects.md"
+run bash "$KIT/bin/check"
+expect "check passes with a well-formed project" 0 "check passed"
+
+rm "$WORK/projects/stream/notes/audio.md"
+run bash "$KIT/bin/check"
+expect "check fails a project file pointing at a missing note" 1 "points to notes/audio.md"
+
+printf 'audio notes\n' > "$WORK/projects/stream/notes/audio.md"
+for _ in $(seq 1 320); do printf 'word '; done >> "$WORK/projects/stream/AGENTS.md"
+run bash "$KIT/bin/check"
+expect "check fails a project file over its limit" 1 "the limit is 300"
+
+ready_kit missingproject
+printf -- '- Clips | %s | highlight clips\n' "$WORK/nowhere" >> "$KIT/projects.md"
+run bash "$KIT/bin/check"
+expect "check fails a listed project whose folder is gone" 1 "is not there"
+
+ready_kit badline
+printf -- '- Clips, in my videos folder\n' >> "$KIT/projects.md"
+run bash "$KIT/bin/check"
+expect "check fails a project line it cannot read" 1 "not written as"
+
+new_kit foreign
+set_up
+printf 'my own instructions\n' > "$HOME/.claude/CLAUDE.md"
+run bash "$KIT/bin/install" claude
+expect "install refuses to overwrite instructions it did not write" 1 "did not write"
+holds "the person's file is left as it was" \
+  test "$(cat "$HOME/.claude/CLAUDE.md")" = "my own instructions"
+run bash "$KIT/bin/install" --replace claude
+expect "install replaces when told to" 0 "kept"
+holds "the old instructions are kept in the archive" \
+  bash -c 'grep -qxF "my own instructions" "$1"/archive/replaced/*' _ "$KIT"
+
+new_kit nocodex
+set_up
+run bash "$KIT/bin/install" codex
+expect "install refuses an agent app that is not there" 1 "Is Codex installed"
+
+run bash "$KIT/bin/install"
+expect "install with no app named prints usage" 2 "usage"
+
+mkdir -p "$WORK/odd/R&D kit/home/.claude"
+cp -R "$REPO/kit" "$WORK/odd/R&D kit/kit"
+KIT="$WORK/odd/R&D kit/kit"
+export HOME="$WORK/odd/R&D kit/home"
+set_up
+run bash "$KIT/bin/install" claude
+expect "install works from a folder with a space and an ampersand" 0 "installed Claude"
+holds "that folder name is written whole" grep -qF "R&D kit/kit/skills/design/SKILL.md" "$HOME/.claude/CLAUDE.md"
+run bash "$KIT/bin/check"
+expect "check passes from that folder" 0 "check passed"
+
+new_kit gate
+run bash "$KIT/bin/gate" "$KIT/plans/TEMPLATE.md"
+expect "gate refuses an empty plan" 1 "Agreed is empty"
+holds "gate names all four missing lines" test "$(printf '%s\n' "$OUT" | grep -c 'is empty')" = 4
+
+full_plan "$WORK/plan.md"
+run bash "$KIT/bin/gate" "$WORK/plan.md"
+expect "gate passes a plan that is agreed, proved, reviewed and undoable" 0 "gate passed"
+
+sed -i 's/^Review: .*/Review: open: the undo was not tried/' "$WORK/plan.md"
+run bash "$KIT/bin/gate" "$WORK/plan.md"
+expect "gate refuses an open review" 1 "review is not finished"
+
+full_plan "$WORK/plan.md"
+sed -i 's/^Review: .*/Review: settled: declined a naming preference/' "$WORK/plan.md"
+run bash "$KIT/bin/gate" "$WORK/plan.md"
+expect "gate passes a settled review" 0 "gate passed"
+
+full_plan "$WORK/plan.md"
+sed -i 's/^Undo: .*/Undo:   /' "$WORK/plan.md"
+run bash "$KIT/bin/gate" "$WORK/plan.md"
+expect "gate refuses a blank undo" 1 "Undo is empty"
+
+full_plan "$WORK/plan.md"
+printf '2026-01-01 19:00\n' > "$KIT/LIVE"
+run bash "$KIT/bin/gate" "$WORK/plan.md"
+expect "gate refuses a good plan while live" 1 "marked live since: 2026-01-01 19:00"
+rm "$KIT/LIVE"
+
+run bash "$KIT/bin/gate" "$WORK/no-such-plan.md"
+expect "gate says it cannot check a plan that is not there" 2 "CANNOT CHECK"
+
+run bash "$KIT/bin/gate"
+expect "gate with no plan prints usage" 2 "usage"
+
+printf '\n%s passed, %s failed\n' "$passed" "$failed"
+[ "$failed" = 0 ]

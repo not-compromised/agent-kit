@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+set -u
+. "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+KIT="$(kit_root)" || { echo "the kit folder could not be found"; exit 2; }
+
+usage() {
+  echo "usage: bin/install [--replace] claude|codex|both"
+  exit 2
+}
+
+replace=0
+which=""
+for arg in "$@"; do
+  case "$arg" in
+    --replace) replace=1 ;;
+    claude | codex | both) which="$arg" ;;
+    *) usage ;;
+  esac
+done
+[ -n "$which" ] || usage
+
+if ! core_is_set_up; then
+  echo "REFUSED  core.md is not filled in yet. Run setup first."
+  exit 1
+fi
+
+install_one() {
+  local name="$1" dir="$HOME/$2" target="$HOME/$2/$3" keep tmp
+  if [ ! -d "$dir" ]; then
+    echo "REFUSED  $name: there is no folder $dir. Is $name installed for this user?"
+    return 1
+  fi
+  if [ -e "$target" ] && ! head -n 1 "$target" | grep -qF "$MARKER"; then
+    if [ "$replace" != 1 ]; then
+      echo "REFUSED  $name: $target already holds instructions this kit did not write."
+      echo "         Show them to the person. To replace them, run again with --replace;"
+      echo "         the old file is kept under archive/replaced in the kit."
+      return 1
+    fi
+    keep="$KIT/archive/replaced/$name-$3.$(date +%Y%m%d-%H%M%S)"
+    if ! { mkdir -p "$KIT/archive/replaced" && cp -p "$target" "$keep" && cmp -s "$target" "$keep"; }; then
+      echo "REFUSED  $name: could not keep a copy of $target, so it was left alone."
+      return 1
+    fi
+    echo "kept     the old $target at $keep"
+  fi
+  tmp="$target.agent-kit.$$"
+  if ! { render_core > "$tmp" && mv -f "$tmp" "$target"; }; then
+    rm -f "$tmp"
+    echo "FAILED   $name: could not write $target"
+    return 1
+  fi
+  if ! render_core | cmp -s - "$target"; then
+    echo "FAILED   $name: $target was written but reads back different"
+    return 1
+  fi
+  grep -qxF "$target" "$KIT/.installed" 2>/dev/null || printf '%s\n' "$target" >> "$KIT/.installed"
+  echo "installed $name: $target ($(words_in "$target") words)"
+}
+
+status=0
+case "$which" in claude | both) install_one Claude .claude CLAUDE.md || status=1 ;; esac
+case "$which" in codex | both) install_one Codex .codex AGENTS.md || status=1 ;; esac
+exit "$status"

@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+set -u
+. "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+KIT="$(kit_root)" || { echo "CANNOT CHECK  the kit folder could not be found"; exit 2; }
+
+plan="${1:-}"
+if [ -z "$plan" ]; then
+  echo "usage: bin/gate <plan file>"
+  exit 2
+fi
+if [ ! -f "$plan" ] || [ ! -r "$plan" ]; then
+  echo "CANNOT CHECK  there is no plan file at $plan"
+  exit 2
+fi
+
+if [ -e "$KIT/LIVE" ]; then
+  echo "REFUSED  marked live since: $(head -n 1 "$KIT/LIVE")"
+  echo "         Nothing is sent while live. If the stream is over, say \"I'm off\"."
+  exit 1
+fi
+
+field() {
+  awk -v key="$1:" 'index($0, key) == 1 {
+    value = substr($0, length(key) + 1)
+    sub(/^[ \t]+/, "", value)
+    sub(/[ \t\r]+$/, "", value)
+    print value
+    exit
+  }' "$plan"
+}
+
+missing=0
+need() {
+  local value
+  value="$(field "$1")"
+  if [ -z "$value" ] || [ "$value" = "(not yet)" ]; then
+    echo "REFUSED  $1 is empty: $2"
+    missing=$((missing + 1))
+  fi
+}
+
+need Agreed "the person has not agreed to this plan in their own words."
+need Proof "nobody has written down what was seen working."
+need Review "no review has been recorded."
+need Undo "there is no way written down to put it back."
+
+review="$(field Review | tr '[:upper:]' '[:lower:]')"
+case "$review" in
+  '' | '(not yet)' | approved* | settled*) ;;
+  *)
+    echo "REFUSED  the review is not finished: $(field Review)"
+    missing=$((missing + 1))
+    ;;
+esac
+
+if [ "$missing" -gt 0 ]; then
+  echo "gate refused: fix the $missing line(s) above in $plan"
+  exit 1
+fi
+echo "gate passed: $plan"

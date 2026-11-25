@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+set -u
+. "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+KIT="$(kit_root)" || { echo "CANNOT CHECK  the kit folder could not be found"; exit 2; }
+
+fails=0
+cannots=0
+fail() { printf 'FAIL  %s\n' "$*"; fails=$((fails + 1)); }
+cannot() { printf 'CANNOT CHECK  %s\n' "$*"; cannots=$((cannots + 1)); }
+ok() { printf 'ok    %s\n' "$*"; }
+
+limit() {
+  local value
+  [ -f "$KIT/bin/limits" ] || return 1
+  value="$(awk -v key="$1" '$1 == key { print $2; exit }' "$KIT/bin/limits")"
+  case "$value" in '' | *[!0-9]*) return 1 ;; esac
+  printf '%s' "$value"
+}
+
+is_pointer() {
+  case "$1" in *'<'* | *'>'* | *'*'* | *'{'*) return 1 ;; esac
+  case "$1" in
+    core.md | rig.md | projects.md | changes.md | AGENTS.md | CLAUDE.md | START-HERE.md) return 0 ;;
+    skills/* | bin/* | decisions/* | plans/* | topics/* | archive/* | notes/*) return 0 ;;
+  esac
+  return 1
+}
+
+check_pointers() {
+  local file="$1" base="$2" token root
+  while IFS= read -r token; do
+    root="$base"
+    case "$token" in '{KIT}/'*) token="${token#'{KIT}/'}"; root="$KIT" ;; esac
+    is_pointer "$token" || continue
+    [ -e "$root/$token" ] || fail "$file points to $token, which is not there"
+  done < <(grep -o '`[^`]*`' "$file" | tr -d '`' | awk 'NF { print $1 }')
+}
+
+check_size() {
+  local file="$1" cap="$2" count
+  count="$(words_in "$file")"
+  if [ "$count" -gt "$cap" ]; then
+    fail "$file is $count words; the limit is $cap. Cull before adding."
+  else
+    ok "$file is $count of $cap words"
+  fi
+}
+
+core_cap="$(limit core_words)" || cannot "bin/limits has no number for core_words"
+project_cap="$(limit project_words)" || cannot "bin/limits has no number for project_words"
+
+for required in core.md AGENTS.md projects.md; do
+  [ -f "$KIT/$required" ] || cannot "$required is missing from the kit"
+done
+
+if [ "$cannots" -gt 0 ]; then
+  echo "could not check: $cannots thing(s) above are missing"
+  exit 2
+fi
+
+check_size "$KIT/core.md" "$core_cap"
+
+for file in "$KIT"/core.md "$KIT"/AGENTS.md "$KIT"/START-HERE.md "$KIT"/rig.md \
+  "$KIT"/projects.md "$KIT"/changes.md "$KIT"/decisions/README.md "$KIT"/plans/README.md \
+  "$KIT"/skills/*/SKILL.md "$KIT"/topics/*.md; do
+  [ -f "$file" ] && check_pointers "$file" "$KIT"
+done
+
+while IFS= read -r line; do
+  case "$line" in '- '*) ;; *) continue ;; esac
+  case "$line" in
+    '- '*' | '*' | '*) ;;
+    *) fail "projects.md has a line not written as: - name | folder | what it is"; continue ;;
+  esac
+  name="$(printf '%s\n' "$line" | awk -F' [|] ' '{ sub(/^- /, "", $1); print $1 }')"
+  folder="$(printf '%s\n' "$line" | awk -F' [|] ' '{ print $2 }')"
+  if [ ! -d "$folder" ]; then
+    fail "project $name: the folder $folder is not there"
+    continue
+  fi
+  if [ ! -f "$folder/AGENTS.md" ]; then
+    fail "project $name: $folder has no AGENTS.md"
+    continue
+  fi
+  check_size "$folder/AGENTS.md" "$project_cap"
+  check_pointers "$folder/AGENTS.md" "$folder"
+done < "$KIT/projects.md"
+
+if ! core_is_set_up; then
+  fail "setup has not been run: core.md does not say 'Setup: done'. Say: set up."
+elif [ ! -s "$KIT/.installed" ]; then
+  fail "core.md is not installed anywhere, so no thread loads it. Run bin/install."
+else
+  while IFS= read -r target; do
+    [ -n "$target" ] || continue
+    if [ ! -f "$target" ]; then
+      fail "the installed copy at $target is gone. Run bin/install."
+    elif render_core | cmp -s - "$target"; then
+      ok "installed copy at $target matches core.md"
+    else
+      fail "the installed copy at $target does not match core.md. Run bin/install."
+    fi
+  done < "$KIT/.installed"
+fi
+
+if [ "$fails" -gt 0 ]; then
+  echo "check failed: $fails problem(s)"
+  exit 1
+fi
+echo "check passed"
