@@ -10,7 +10,7 @@ Build only an agreed plan: its `Agreed:` line holds the person's words. If it do
 ## Before changing anything
 
 - Read the project's `AGENTS.md` and the decisions that cover what you will touch. For the PC itself, read `rig.md`.
-- If the kit's `LIVE` file exists, they are live. Touch nothing the stream uses. Work that the stream does not use may go on.
+- If the kit's `LIVE` file exists, they are live. Build nothing: stop and say so. Designing and planning can go on.
 - Make the backup the plan names, and check you can read it back. A copy you have not opened is not a backup.
 
 ## Build beside what is live

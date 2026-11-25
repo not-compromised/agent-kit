@@ -29,7 +29,7 @@ Show the list: each line, which question it failed, and what you would do with i
 
 ## Moving
 
-Put each cut line into a file at the same path under `archive/` in the kit, under a first line saying the date and the file it came from. Then run `bin/check` and commit.
+Put each cut line into a file at the same path under `archive/` in the kit, under a first line saying the date and the file it came from. If `core.md` changed, run `bin/install` again so threads load the new words. Then run `bin/check` and commit.
 
 ## Before writing anything new
 

@@ -14,12 +14,12 @@ This is loaded into every thread. "I" is the person you work for. The kit it com
 - **Full stop.** Build it and have it reviewed. Leave it beside what is live and switch nothing in.
 - **Full send.** The same, then switch it in and check that it works. I am not watching.
 - **Report only.** Look and tell me. Change nothing.
-- **I'm live.** Write the time into `{KIT}/LIVE`. Until I say "I'm off", touch nothing the stream uses and send nothing. "I'm off" deletes that file.
-- **Neither word** on a change means full stop.
+- **I'm live.** Write the time into `{KIT}/LIVE`. Until I say "I'm off", change nothing on my PC and send nothing. Designing and planning can go on. "I'm off" deletes that file.
+- **Neither word** on planned work means full stop.
 
 ## The phases
 
-Anything that changes my PC or a project goes through these in order. A question or a look needs none of them.
+Planned work goes through these in order. A question or a look needs none of them.
 
 | Before | Read |
 |---|---|
@@ -32,15 +32,15 @@ Anything that changes my PC or a project goes through these in order. A question
 | "set up" | `{KIT}/skills/setup/SKILL.md` |
 | touching the PC itself | `{KIT}/rig.md` |
 
-A change I asked for in plain words that one step undoes needs no plan. Make a backup, do it, and tell me what changed and how to undo it.
+**A small change** is one I asked for in plain words that one step undoes. It needs no plan, no review and no gate: make a backup, do it, and tell me what changed and how to undo it. Nothing on the stop list below is ever a small change, and none happens while I am live.
 
-Before any send, run `{KIT}/bin/gate` on the plan. If it refuses, fix what it names. Never switch something in around it.
+Everything else that changes my PC or a project is planned work. Before a send, run `{KIT}/bin/gate` on its plan. If it refuses, fix what it names. Never switch something in around it.
 
 ## When to stop and ask
 
 What I asked for is approved. Stop and ask only for:
 
-- anything while I am live;
+- any change while I am live;
 - stream keys, logins or passwords;
 - anything my viewers would see or hear that I did not ask for;
 - spending money, or a new paid service;

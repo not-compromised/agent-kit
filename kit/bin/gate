@@ -13,11 +13,15 @@ if [ ! -f "$plan" ] || [ ! -r "$plan" ]; then
   exit 2
 fi
 
-if [ -e "$KIT/LIVE" ]; then
-  echo "REFUSED  marked live since: $(head -n 1 "$KIT/LIVE")"
+if [ -e "$KIT/LIVE" ] || [ -L "$KIT/LIVE" ]; then
+  echo "REFUSED  marked live since: $(head -n 1 "$KIT/LIVE" 2>/dev/null)"
   echo "         Nothing is sent while live. If the stream is over, say \"I'm off\"."
   exit 1
 fi
+
+count() {
+  awk -v key="$1:" 'index($0, key) == 1 { n++ } END { print n + 0 }' "$plan"
+}
 
 field() {
   awk -v key="$1:" 'index($0, key) == 1 {
@@ -29,13 +33,22 @@ field() {
   }' "$plan"
 }
 
-missing=0
+refused=0
+refuse() {
+  echo "REFUSED  $*"
+  refused=$((refused + 1))
+}
+
 need() {
-  local value
+  local value times
+  times="$(count "$1")"
+  if [ "$times" -gt 1 ]; then
+    refuse "$1 appears $times times. Keep one line that starts with $1: so it is clear which counts."
+    return
+  fi
   value="$(field "$1")"
   if [ -z "$value" ] || [ "$value" = "(not yet)" ]; then
-    echo "REFUSED  $1 is empty: $2"
-    missing=$((missing + 1))
+    refuse "$1 is empty: $2"
   fi
 }
 
@@ -44,17 +57,16 @@ need Proof "nobody has written down what was seen working."
 need Review "no review has been recorded."
 need Undo "there is no way written down to put it back."
 
-review="$(field Review | tr '[:upper:]' '[:lower:]')"
-case "$review" in
-  '' | '(not yet)' | approved* | settled*) ;;
-  *)
-    echo "REFUSED  the review is not finished: $(field Review)"
-    missing=$((missing + 1))
-    ;;
+review="$(field Review)"
+verdict="$(printf '%s' "$review" | tr '[:upper:]' '[:lower:]')"
+verdict="${verdict%%[ ,:;.]*}"
+case "$verdict" in
+  '' | '(not' | approved | settled) ;;
+  *) refuse "the review is not finished: $review" ;;
 esac
 
-if [ "$missing" -gt 0 ]; then
-  echo "gate refused: fix the $missing line(s) above in $plan"
+if [ "$refused" -gt 0 ]; then
+  echo "gate refused: fix the $refused line(s) above in $plan"
   exit 1
 fi
 echo "gate passed: $plan"

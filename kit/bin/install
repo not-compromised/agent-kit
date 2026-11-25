@@ -24,37 +24,65 @@ if ! core_is_set_up; then
   exit 1
 fi
 
+keep_copy() {
+  local target="$1" stem="$2" keep n=1
+  mkdir -p "$KIT/archive/replaced" || return 1
+  keep="$stem"
+  while [ -e "$keep" ] || [ -L "$keep" ]; do
+    n=$((n + 1))
+    keep="$stem-$n"
+  done
+  cp -p "$target" "$keep" && cmp -s "$target" "$keep" || return 1
+  printf '%s' "$keep"
+}
+
 install_one() {
   local name="$1" dir="$HOME/$2" target="$HOME/$2/$3" keep tmp
   if [ ! -d "$dir" ]; then
     echo "REFUSED  $name: there is no folder $dir. Is $name installed for this user?"
     return 1
   fi
-  if [ -e "$target" ] && ! head -n 1 "$target" | grep -qF "$MARKER"; then
+  if [ -L "$target" ]; then
+    echo "REFUSED  $name: $target is a link to another file. This kit does not write"
+    echo "         through a link or replace one. Show the person where it points."
+    return 1
+  fi
+  if [ -e "$target" ] && [ ! -f "$target" ]; then
+    echo "REFUSED  $name: $target is not an ordinary file."
+    return 1
+  fi
+  if [ -e "$target" ] && ! written_by_kit "$target"; then
     if [ "$replace" != 1 ]; then
       echo "REFUSED  $name: $target already holds instructions this kit did not write."
-      echo "         Show them to the person. To replace them, run again with --replace;"
-      echo "         the old file is kept under archive/replaced in the kit."
+      echo "         Read them, and tell the person what is there. To replace them, run"
+      echo "         again with --replace; the old file is kept under archive/replaced."
       return 1
     fi
-    keep="$KIT/archive/replaced/$name-$3.$(date +%Y%m%d-%H%M%S)"
-    if ! { mkdir -p "$KIT/archive/replaced" && cp -p "$target" "$keep" && cmp -s "$target" "$keep"; }; then
+    if ! keep="$(keep_copy "$target" "$KIT/archive/replaced/$name-$3.$(date +%Y%m%d-%H%M%S)")"; then
       echo "REFUSED  $name: could not keep a copy of $target, so it was left alone."
       return 1
     fi
     echo "kept     the old $target at $keep"
   fi
   tmp="$target.agent-kit.$$"
-  if ! { render_core > "$tmp" && mv -f "$tmp" "$target"; }; then
+  if ! render_core > "$tmp" || [ ! -s "$tmp" ]; then
     rm -f "$tmp"
-    echo "FAILED   $name: could not write $target"
+    echo "FAILED   $name: core.md could not be turned into its installed form"
     return 1
   fi
-  if ! render_core | cmp -s - "$target"; then
-    echo "FAILED   $name: $target was written but reads back different"
+  if ! cp "$tmp" "$target" || ! cmp -s "$tmp" "$target"; then
+    rm -f "$tmp"
+    echo "FAILED   $name: $target could not be written, or reads back different"
     return 1
   fi
-  grep -qxF "$target" "$KIT/.installed" 2>/dev/null || printf '%s\n' "$target" >> "$KIT/.installed"
+  rm -f "$tmp"
+  if ! grep -qxF "$target" "$KIT/.installed" 2>/dev/null; then
+    if ! printf '%s\n' "$target" >> "$KIT/.installed" 2>/dev/null; then
+      echo "FAILED   $name: $target was written, but the kit could not record it,"
+      echo "         so bin/check will not watch it. Look at .installed in the kit."
+      return 1
+    fi
+  fi
   echo "installed $name: $target ($(words_in "$target") words)"
 }
 

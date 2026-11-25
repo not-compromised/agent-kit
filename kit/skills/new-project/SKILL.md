@@ -23,13 +23,13 @@ One at a time, recommendation first. Look before asking: what is already in the 
 
 ## Write the files
 
-In the project folder:
+If the folder already has an `AGENTS.md` or a `CLAUDE.md`, never overwrite it. Read it, tell the person what it says, and agree with them what stays.
+
+Draft the project file in the chat first and wait for a yes. Then, in the project folder:
 
 - `AGENTS.md`: a heading with the project's name, then the five answers in their words. Leave out status, history, anything `core.md` already says, and anything an agent can find by looking. Longer notes go in a folder called notes, with one "before this, read that" line pointing at each.
 - `CLAUDE.md`: one line, `@AGENTS.md`, so both kinds of agent load the same file.
 - two folders, `decisions/` and `plans/`.
-
-Show them `AGENTS.md` and wait for a yes.
 
 ## List it and check
 

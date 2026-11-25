@@ -11,7 +11,7 @@ Work from the kit folder. Until step 7, change nothing on the PC outside the kit
 
 ## 1. See where things stand
 
-Read `core.md`, `rig.md` and `projects.md`. If setup was started before, say what is already filled in and continue from the first gap. Never overwrite an answer they gave. If `core.md` says "Setup: done", ask what they want changed, change only that, run step 5 again and go to step 6.
+Read `core.md`, `rig.md` and `projects.md`. If setup was started before, say what is already filled in and continue from the first gap. Never overwrite an answer they gave. If the two sections setup writes are filled in but the line still says "Setup: not done", they have not agreed to the words yet: go to step 4 and show them the file. If `core.md` says "Setup: done", ask what they want changed, change only that, run step 5 again and go to step 6.
 
 ## 2. Look before you ask
 
@@ -30,15 +30,19 @@ One question a message, your recommendation first, then wait. Never ask for some
 
 ## 4. Write core.md in their words
 
-Fill the two sections marked for setup, and apply their changes to the words and the stop list, keeping their phrasing. Change the line "Setup: not done" to "Setup: done" with today's date. Show the whole file in the chat and wait for a yes to those exact words. If they change something, show it again.
+Fill the two sections marked for setup, and apply their changes to the words and the stop list, keeping their phrasing. Leave the line "Setup: not done" as it is. Show the whole file in the chat and wait for a yes to those exact words. If they change something, show it again.
+
+Only after their yes, change that line to "Setup: done" with today's date.
 
 ## 5. Install and prove it
 
 Find which agent apps this user has: a `.claude` folder in their home folder means Claude, a `.codex` folder means Codex. Run `bin/install` with `claude`, `codex` or `both`.
 
-If it refuses because instructions are already there, show the person that file and ask. With their yes, run it again with `--replace`; it keeps the old file in the kit's `archive/` folder. Offer to carry over any line of the old file they still want, as a rule they approve.
+If it refuses because instructions are already there, read that file yourself first. If it holds a password, a key or a token, do not show it and do not copy it: tell the person it is there and ask them to take it out before you go on. Otherwise tell them what the file says and ask. With their yes, run it again with `--replace`; it keeps the old file in the kit's `archive/` folder, in a part the kit's history does not record. Offer to carry over any line of the old file they still want, as a rule they approve.
 
 Then run `bin/check` and read its lines. It must end "check passed". If the kit folder is not a git repository yet, make it one, and commit.
+
+A matching file is not proof that a thread loads it. Ask them to open a new thread and ask it: what are my words? It should answer from "The words" without opening a file. If it cannot, the install did not take. Say so, and do not call setup finished.
 
 ## 6. Explain it by what they can say
 
@@ -62,7 +66,7 @@ Ask for one small thing about their setup that annoys them. Take it through desi
 
 - `core.md` says "Setup: done" and they said yes to its words;
 - `rig.md` holds dated facts and no guesses;
-- `bin/check` ended "check passed";
+- `bin/check` ended "check passed", and a new thread answered from the words;
 - the kit folder has a commit;
 - they were told the line in step 6 about asking.
 

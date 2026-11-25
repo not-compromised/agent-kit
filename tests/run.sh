@@ -216,5 +216,121 @@ expect "gate says it cannot check a plan that is not there" 2 "CANNOT CHECK"
 run bash "$KIT/bin/gate"
 expect "gate with no plan prints usage" 2 "usage"
 
+new_kit markerinside
+set_up
+printf 'My notes mention <!-- agent-kit: generated from in passing\nkeep me\n' > "$HOME/.claude/CLAUDE.md"
+run bash "$KIT/bin/install" claude
+expect "install refuses a file that only mentions the marker" 1 "did not write"
+holds "that file is left as it was" grep -qxF "keep me" "$HOME/.claude/CLAUDE.md"
+
+new_kit linked
+set_up
+ln -s "$WORK/linked/elsewhere.md" "$HOME/.claude/CLAUDE.md"
+run bash "$KIT/bin/install" --replace claude
+expect "install refuses a target that is a link" 1 "is a link"
+holds "the link is still a link" test -L "$HOME/.claude/CLAUDE.md"
+
+new_kit twobackups
+set_up
+mkdir -p "$WORK/twobackups/fakebin"
+printf '#!/usr/bin/env bash\necho 20260101-120000\n' > "$WORK/twobackups/fakebin/date"
+chmod +x "$WORK/twobackups/fakebin/date"
+printf 'first old file\n' > "$HOME/.claude/CLAUDE.md"
+PATH="$WORK/twobackups/fakebin:$PATH" run bash "$KIT/bin/install" --replace claude
+printf 'second old file\n' > "$HOME/.claude/CLAUDE.md"
+PATH="$WORK/twobackups/fakebin:$PATH" run bash "$KIT/bin/install" --replace claude
+expect "install replaces twice in the same second" 0 "kept"
+holds "both old files are still in the archive" \
+  bash -c 'grep -lxF "first old file" "$1"/archive/replaced/* >/dev/null && grep -lxF "second old file" "$1"/archive/replaced/* >/dev/null' _ "$KIT"
+
+new_kit norecord
+set_up
+mkdir "$KIT/.installed"
+run bash "$KIT/bin/install" claude
+expect "install fails when it cannot record where it installed" 1 "could not record"
+
+if [ "$(id -u)" != 0 ]; then
+  ready_kit unreadablelist
+  chmod 000 "$KIT/projects.md"
+  run bash "$KIT/bin/check"
+  expect "check cannot check an unreadable project list" 2 "CANNOT CHECK"
+  chmod 644 "$KIT/projects.md"
+
+  ready_kit unreadablecore
+  chmod 000 "$KIT/core.md"
+  run bash "$KIT/bin/check"
+  expect "check cannot check an unreadable core file" 2 "CANNOT CHECK"
+  chmod 644 "$KIT/core.md"
+
+  ready_kit unreadableproject
+  mkdir -p "$WORK/projects/locked"
+  printf '# Locked\n' > "$WORK/projects/locked/AGENTS.md"
+  chmod 000 "$WORK/projects/locked/AGENTS.md"
+  printf -- '- Locked | %s | a project\n' "$WORK/projects/locked" >> "$KIT/projects.md"
+  run bash "$KIT/bin/check"
+  expect "check cannot check an unreadable project file" 2 "CANNOT CHECK"
+  chmod 644 "$WORK/projects/locked/AGENTS.md"
+fi
+
+ready_kit blankrecord
+printf '\n\n' > "$KIT/.installed"
+run bash "$KIT/bin/check"
+expect "check fails when the install record is blank" 1 "not installed anywhere"
+
+ready_kit lastline
+printf '%s' "$WORK/lastline/home/.claude/GONE.md" > "$KIT/.installed"
+run bash "$KIT/bin/check"
+expect "check reads an install record with no final newline" 1 "is gone"
+
+ready_kit lastproject
+printf -- '- Clips | %s | highlight clips' "$WORK/nowhere" >> "$KIT/projects.md"
+run bash "$KIT/bin/check"
+expect "check reads a project line with no final newline" 1 "is not there"
+
+ready_kit indented
+printf -- '   - Clips | %s | highlight clips\n' "$WORK/nowhere" >> "$KIT/projects.md"
+run bash "$KIT/bin/check"
+expect "check reads an indented project line" 1 "is not there"
+
+ready_kit noname
+printf -- '-  | %s | \n' "$WORK/projects" >> "$KIT/projects.md"
+run bash "$KIT/bin/check"
+expect "check fails a project line with no name" 1 "not written as"
+
+ready_kit bighome
+for _ in $(seq 1 320); do printf 'word '; done >> "$KIT/AGENTS.md"
+run bash "$KIT/bin/check"
+expect "check fails the kit's own project file over its limit" 1 "the limit is 300"
+
+ready_kit spaced
+mkdir -p "$WORK/projects/spaced/notes"
+printf '# Spaced\n\nRead `notes/audio setup.md` first.\n' > "$WORK/projects/spaced/AGENTS.md"
+printf -- '- Spaced | %s | a project\n' "$WORK/projects/spaced" >> "$KIT/projects.md"
+run bash "$KIT/bin/check"
+expect "check fails a missing pointer whose name has a space" 1 "points to notes/audio setup.md"
+printf 'notes\n' > "$WORK/projects/spaced/notes/audio setup.md"
+run bash "$KIT/bin/check"
+expect "check passes that pointer once the file is there" 0 "check passed"
+
+new_kit gate2
+{
+  printf '# A plan\n\nAn example of a finished record:\n\n'
+  printf 'Agreed: "yes"\nProof: saw it\nReview: approved\nUndo: put it back\n\n'
+  cat "$KIT/plans/TEMPLATE.md"
+} > "$WORK/example-plan.md"
+run bash "$KIT/bin/gate" "$WORK/example-plan.md"
+expect "gate refuses a plan whose record lines appear twice" 1 "appears 2 times"
+
+full_plan "$WORK/plan.md"
+sed -i 's/^Review: .*/Review: approved-looking but still open/' "$WORK/plan.md"
+run bash "$KIT/bin/gate" "$WORK/plan.md"
+expect "gate refuses a review that only starts like a verdict" 1 "review is not finished"
+
+full_plan "$WORK/plan.md"
+ln -s "$WORK/gate2/no-such-file" "$KIT/LIVE"
+run bash "$KIT/bin/gate" "$WORK/plan.md"
+expect "gate refuses while a live marker of any kind exists" 1 "marked live"
+rm "$KIT/LIVE"
+
 printf '\n%s passed, %s failed\n' "$passed" "$failed"
 [ "$failed" = 0 ]
