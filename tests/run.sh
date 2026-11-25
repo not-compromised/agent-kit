@@ -501,5 +501,13 @@ expect "install finishes a refresh whose record was never written" 0 "installed 
 run bash "$KIT/bin/check"
 expect "check passes after that" 0 "check passed"
 
+{
+  printf '# A plan\n\n```run `obs` like this```\n\nAn example record:\n\n```\n'
+  printf '## Record\n\nAgreed: "yes"\nProof: saw it\nReview: approved\nUndo: put it back\n'
+  printf '```\n'
+} > "$WORK/inline-ticks.md"
+run bash "$KIT/bin/gate" "$WORK/inline-ticks.md"
+expect "gate is not fooled by a line of inline code that starts like a code block" 1 'no "## Record" section'
+
 printf '\n%s passed, %s failed\n' "$passed" "$failed"
 [ "$failed" = 0 ]
