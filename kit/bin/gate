@@ -20,9 +20,27 @@ if [ -e "$KIT/LIVE" ] || [ -L "$KIT/LIVE" ]; then
 fi
 
 outside_examples="$(awk '
-  { sub(/[ \t\r]+$/, "") }
-  /^[ ]?[ ]?[ ]?(```|~~~)/ { fenced = !fenced; next }
-  !fenced { print }
+  {
+    sub(/[ \t\r]+$/, "")
+    line = $0
+    sub(/^ ? ? ?/, "", line)
+    mark = substr(line, 1, 1)
+    run = 0
+    if (mark == "`" || mark == "~") {
+      while (substr(line, run + 1, 1) == mark) run++
+    }
+    if (!fenced) {
+      if (run >= 3) {
+        fenced = 1
+        fence_mark = mark
+        fence_run = run
+      } else {
+        print
+      }
+    } else if (mark == fence_mark && run >= fence_run && substr(line, run + 1) == "") {
+      fenced = 0
+    }
+  }
 ' "$plan")" || {
   echo "CANNOT CHECK  $plan could not be read"
   exit 2

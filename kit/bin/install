@@ -34,6 +34,18 @@ untouched_since_install() {
   [ "$recorded" = "$current" ]
 }
 
+LOCK="$KIT/.installed.lock"
+if ! mkdir "$LOCK" 2>/dev/null; then
+  if [ -d "$LOCK" ]; then
+    echo "REFUSED  another install is running in this kit, or one stopped partway."
+    echo "         If none is running, remove the folder .installed.lock in the kit and run again."
+  else
+    echo "REFUSED  the kit folder cannot be written to, so nothing was installed."
+  fi
+  exit 1
+fi
+trap 'rmdir "$LOCK" 2>/dev/null' EXIT
+
 keep_copy() {
   local target="$1" stem="$2" keep n=1
   mkdir -p "$KIT/archive/replaced" || return 1
@@ -83,8 +95,16 @@ install_one() {
     echo "REFUSED  $name: $target is not an ordinary file."
     return 1
   fi
-  if [ -e "$target" ] && ! untouched_since_install "$target"; then
+  fresh="$target.agent-kit-new.$$"
+  proof="$target.agent-kit-proof.$$"
+  if ! render_core > "$fresh" || [ ! -s "$fresh" ] || ! cp "$fresh" "$proof"; then
+    rm -f "$fresh" "$proof"
+    echo "FAILED   $name: core.md could not be turned into its installed form in $dir"
+    return 1
+  fi
+  if [ -e "$target" ] && ! untouched_since_install "$target" && ! cmp -s "$proof" "$target"; then
     if [ "$replace" != 1 ]; then
+      rm -f "$fresh" "$proof"
       echo "REFUSED  $name: $target holds something this kit did not write, or was changed"
       echo "         by hand since the kit wrote it. Read it, and tell the person what is"
       echo "         there. To replace it, run again with --replace; the old file is kept"
@@ -92,17 +112,11 @@ install_one() {
       return 1
     fi
     if ! keep="$(keep_copy "$target" "$KIT/archive/replaced/$name-$(basename "$target").$(date +%Y%m%d-%H%M%S)")"; then
+      rm -f "$fresh" "$proof"
       echo "REFUSED  $name: could not keep a copy of $target, so it was left alone."
       return 1
     fi
     echo "kept     the old $target at $keep"
-  fi
-  fresh="$target.agent-kit-new.$$"
-  proof="$target.agent-kit-proof.$$"
-  if ! render_core > "$fresh" || [ ! -s "$fresh" ] || ! cp "$fresh" "$proof"; then
-    rm -f "$fresh" "$proof"
-    echo "FAILED   $name: core.md could not be turned into its installed form in $dir"
-    return 1
   fi
   if [ -e "$target" ] && ! chmod --reference="$target" "$fresh"; then
     rm -f "$fresh" "$proof"

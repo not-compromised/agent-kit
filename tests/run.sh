@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -u
+umask 022
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/agent-kit-tests.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
@@ -463,6 +464,42 @@ expect "gate refuses a plan whose only record is an example block" 1 'no "## Rec
 } > "$WORK/fenced-and-real.md"
 run bash "$KIT/bin/gate" "$WORK/fenced-and-real.md"
 expect "gate passes a real record that follows an example block" 0 "gate passed"
+
+{
+  printf '# A plan\n\nHow a finished plan looks in the file:\n\n````md\n'
+  printf '```md\n'
+  printf '## Record\n\nAgreed: "yes"\nProof: saw it\nReview: approved\nUndo: put it back\n'
+  printf '```\n````\n'
+} > "$WORK/nested-only.md"
+run bash "$KIT/bin/gate" "$WORK/nested-only.md"
+expect "gate refuses a record inside an example that holds its own code block" 1 'no "## Record" section'
+
+{
+  printf '# A plan\n\nThe note starts with this line:\n\n````\n```md\n````\n'
+  printf '\n## Record\n\nAgreed: "go ahead" (2026-01-01)\nProof: heard no echo\nReview: approved 2026-01-01\nUndo: load the old profile\nSent: (not yet)\n'
+} > "$WORK/opening-line.md"
+run bash "$KIT/bin/gate" "$WORK/opening-line.md"
+expect "gate passes a real record after an example of an opening code line" 0 "gate passed"
+
+ready_kit locked
+holds "an install leaves no lock behind" test ! -e "$KIT/.installed.lock"
+cp "$HOME/.claude/CLAUDE.md" "$WORK/locked/before.md"
+printf '\nA new line in the kit.\n' >> "$KIT/core.md"
+mkdir "$KIT/.installed.lock"
+run bash "$KIT/bin/install"
+expect "install refuses while another install holds the kit" 1 "another install"
+holds "the copy is untouched while the kit is held" cmp -s "$HOME/.claude/CLAUDE.md" "$WORK/locked/before.md"
+rmdir "$KIT/.installed.lock"
+
+ready_kit halfdone
+cp "$KIT/.installed" "$WORK/halfdone/old-record"
+printf '\nA new line in the kit.\n' >> "$KIT/core.md"
+run bash "$KIT/bin/install"
+cp "$WORK/halfdone/old-record" "$KIT/.installed"
+run bash "$KIT/bin/install"
+expect "install finishes a refresh whose record was never written" 0 "installed Claude"
+run bash "$KIT/bin/check"
+expect "check passes after that" 0 "check passed"
 
 printf '\n%s passed, %s failed\n' "$passed" "$failed"
 [ "$failed" = 0 ]
