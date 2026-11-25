@@ -19,18 +19,38 @@ if [ -e "$KIT/LIVE" ] || [ -L "$KIT/LIVE" ]; then
   exit 1
 fi
 
+sections="$(awk '{ sub(/[ \t\r]+$/, "") } $0 == "## Record" { n++ } END { print n + 0 }' "$plan")" || {
+  echo "CANNOT CHECK  $plan could not be read"
+  exit 2
+}
+if [ "$sections" != 1 ]; then
+  if [ "$sections" = 0 ]; then
+    echo "REFUSED  this plan has no \"## Record\" section, so nothing shows it was agreed, proved or reviewed."
+  else
+    echo "REFUSED  this plan has $sections \"## Record\" sections. Keep one."
+  fi
+  echo "gate refused: $plan"
+  exit 1
+fi
+
+record="$(awk '
+  { sub(/[ \t\r]+$/, "") }
+  $0 == "## Record" { inside = 1; next }
+  /^## / { inside = 0 }
+  inside { print }
+' "$plan")"
+
 count() {
-  awk -v key="$1:" 'index($0, key) == 1 { n++ } END { print n + 0 }' "$plan"
+  printf '%s\n' "$record" | awk -v key="$1:" 'index($0, key) == 1 { n++ } END { print n + 0 }'
 }
 
 field() {
-  awk -v key="$1:" 'index($0, key) == 1 {
+  printf '%s\n' "$record" | awk -v key="$1:" 'index($0, key) == 1 {
     value = substr($0, length(key) + 1)
     sub(/^[ \t]+/, "", value)
-    sub(/[ \t\r]+$/, "", value)
     print value
     exit
-  }' "$plan"
+  }'
 }
 
 refused=0
@@ -39,31 +59,32 @@ refuse() {
   refused=$((refused + 1))
 }
 
-need() {
+filled() {
   local value times
   times="$(count "$1")"
   if [ "$times" -gt 1 ]; then
-    refuse "$1 appears $times times. Keep one line that starts with $1: so it is clear which counts."
-    return
+    refuse "$1 appears $times times in the record. Keep one line that starts with $1:"
+    return 1
   fi
   value="$(field "$1")"
   if [ -z "$value" ] || [ "$value" = "(not yet)" ]; then
     refuse "$1 is empty: $2"
+    return 1
   fi
 }
 
-need Agreed "the person has not agreed to this plan in their own words."
-need Proof "nobody has written down what was seen working."
-need Review "no review has been recorded."
-need Undo "there is no way written down to put it back."
-
-review="$(field Review)"
-verdict="$(printf '%s' "$review" | tr '[:upper:]' '[:lower:]')"
-verdict="${verdict%%[ ,:;.]*}"
-case "$verdict" in
-  '' | '(not' | approved | settled) ;;
-  *) refuse "the review is not finished: $review" ;;
-esac
+filled Agreed "the person has not agreed to this plan in their own words."
+filled Proof "nobody has written down what was seen working."
+filled Undo "there is no way written down to put it back."
+if filled Review "no review has been recorded."; then
+  review="$(field Review)"
+  verdict="$(printf '%s' "$review" | tr '[:upper:]' '[:lower:]')"
+  verdict="${verdict%%[ ,:;.]*}"
+  case "$verdict" in
+    approved | settled) ;;
+    *) refuse "the review is not finished: $review" ;;
+  esac
+fi
 
 if [ "$refused" -gt 0 ]; then
   echo "gate refused: fix the $refused line(s) above in $plan"

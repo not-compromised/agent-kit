@@ -9,7 +9,7 @@ A project is one kind of work with its own folder, its own decisions and its own
 
 ## Make the place
 
-If the person has not made the project in T3 yet, ask them to, and work in the folder T3 gives it. If the folder is not a git repository, make it one.
+If the person has not made the project in T3 yet, ask them to, and work in the folder T3 gives it. Change nothing in that folder until they have said yes to the project file below.
 
 ## Ask five things
 
@@ -30,6 +30,8 @@ Draft the project file in the chat first and wait for a yes. Then, in the projec
 - `AGENTS.md`: a heading with the project's name, then the five answers in their words. Leave out status, history, anything `core.md` already says, and anything an agent can find by looking. Longer notes go in a folder called notes, with one "before this, read that" line pointing at each.
 - `CLAUDE.md`: one line, `@AGENTS.md`, so both kinds of agent load the same file.
 - two folders, `decisions/` and `plans/`.
+
+If the folder is not a git repository, make it one now.
 
 ## List it and check
 

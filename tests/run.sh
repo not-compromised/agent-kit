@@ -319,7 +319,31 @@ new_kit gate2
   cat "$KIT/plans/TEMPLATE.md"
 } > "$WORK/example-plan.md"
 run bash "$KIT/bin/gate" "$WORK/example-plan.md"
-expect "gate refuses a plan whose record lines appear twice" 1 "appears 2 times"
+expect "gate ignores an example above the record and reads the empty record" 1 "Agreed is empty"
+holds "gate still names all four empty lines there" test "$(printf '%s\n' "$OUT" | grep -c 'is empty')" = 4
+
+printf '# A plan\n\nAgreed: "yes"\nProof: saw it\nReview: approved\nUndo: put it back\n' > "$WORK/norecord.md"
+run bash "$KIT/bin/gate" "$WORK/norecord.md"
+expect "gate refuses a plan with no record section" 1 'no "## Record" section'
+
+full_plan "$WORK/plan.md"
+sed -i 's/^## Record$/Review: check the audio before the stream\n\n## Record/' "$WORK/plan.md"
+run bash "$KIT/bin/gate" "$WORK/plan.md"
+expect "gate passes when prose outside the record starts with a record word" 0 "gate passed"
+
+for word in Agreed Proof Review Undo; do
+  full_plan "$WORK/plan.md"
+  printf '%s: a second line\n' "$word" >> "$WORK/plan.md"
+  run bash "$KIT/bin/gate" "$WORK/plan.md"
+  expect "gate refuses a record with two $word lines" 1 "$word appears 2 times"
+done
+
+for verdict in '.' '(not approved)' 'not approved' 'approved?'; do
+  full_plan "$WORK/plan.md"
+  sed -i "s/^Review: .*/Review: $verdict/" "$WORK/plan.md"
+  run bash "$KIT/bin/gate" "$WORK/plan.md"
+  expect "gate refuses the review line: $verdict" 1 "review is not finished"
+done
 
 full_plan "$WORK/plan.md"
 sed -i 's/^Review: .*/Review: approved-looking but still open/' "$WORK/plan.md"
@@ -331,6 +355,65 @@ ln -s "$WORK/gate2/no-such-file" "$KIT/LIVE"
 run bash "$KIT/bin/gate" "$WORK/plan.md"
 expect "gate refuses while a live marker of any kind exists" 1 "marked live"
 rm "$KIT/LIVE"
+
+new_kit lookalike
+set_up
+printf '<!-- agent-kit: generated from is the marker to avoid -->\nkeep me\n' > "$HOME/.claude/CLAUDE.md"
+run bash "$KIT/bin/install" claude
+expect "install refuses a first line that only starts like the kit's" 1 "did not write"
+holds "that file is left as it was too" grep -qxF "keep me" "$HOME/.claude/CLAUDE.md"
+
+ready_kit hardlink
+ln "$HOME/.claude/CLAUDE.md" "$WORK/hardlink/alias.md"
+cp "$HOME/.claude/CLAUDE.md" "$WORK/hardlink/before.md"
+printf '\nA new line in the kit.\n' >> "$KIT/core.md"
+run bash "$KIT/bin/install" claude
+expect "install refreshes a file that has a second name" 0 "installed Claude"
+holds "the second name keeps the old contents" cmp -s "$WORK/hardlink/alias.md" "$WORK/hardlink/before.md"
+
+if [ "$(id -u)" != 0 ]; then
+  ready_kit readonly
+  chmod 444 "$HOME/.claude/CLAUDE.md"
+  printf '\nA new line in the kit.\n' >> "$KIT/core.md"
+  run bash "$KIT/bin/install" claude
+  expect "install refreshes its own read-only file" 0 "installed Claude"
+fi
+
+ready_kit greperror
+mkdir -p "$WORK/greperror/fakebin"
+REAL_GREP="$(command -v grep)"
+printf '#!/usr/bin/env bash\nif [ "$1" = "-o" ]; then exit 2; fi\nexec "%s" "$@"\n' "$REAL_GREP" > "$WORK/greperror/fakebin/grep"
+chmod +x "$WORK/greperror/fakebin/grep"
+PATH="$WORK/greperror/fakebin:$PATH" run bash "$KIT/bin/check"
+expect "check cannot check when the pointer scan itself fails" 2 "CANNOT CHECK"
+
+ready_kit listisfolder
+rm "$KIT/projects.md"
+mkdir "$KIT/projects.md"
+run bash "$KIT/bin/check"
+expect "check cannot check a project list that is a folder" 2 "CANNOT CHECK"
+
+ready_kit joinrecord
+mkdir -p "$HOME/.codex"
+printf '%s' "$HOME/.claude/CLAUDE.md" > "$KIT/.installed"
+run bash "$KIT/bin/install" codex
+expect "install adds a second app to a record with no final newline" 0 "installed Codex"
+holds "the record then holds two separate lines" test "$(grep -c . "$KIT/.installed")" = 2
+run bash "$KIT/bin/check"
+expect "check passes with both apps installed" 0 "check passed"
+
+ready_kit refresh
+printf '\nA new line in the kit.\n' >> "$KIT/core.md"
+run bash "$KIT/bin/install"
+expect "install with no app named refreshes what it installed before" 0 "installed Claude"
+run bash "$KIT/bin/check"
+expect "check passes after that refresh" 0 "check passed"
+
+ready_kit strayrecord
+printf '%s\n' "$WORK/strayrecord/elsewhere.md" > "$KIT/.installed"
+run bash "$KIT/bin/install"
+expect "install refuses to refresh a place it never installs to" 1 "not a place this kit installs"
+holds "nothing is written there" test ! -e "$WORK/strayrecord/elsewhere.md"
 
 printf '\n%s passed, %s failed\n' "$passed" "$failed"
 [ "$failed" = 0 ]

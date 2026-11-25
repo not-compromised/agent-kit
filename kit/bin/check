@@ -27,12 +27,20 @@ is_pointer() {
 }
 
 check_pointers() {
-  local file="$1" base="$2" token root first
-  if [ ! -r "$file" ]; then
+  local file="$1" base="$2" token="" root first tokens found
+  if [ ! -f "$file" ] || [ ! -r "$file" ]; then
     cannot "$file cannot be read"
     return
   fi
+  tokens="$(grep -o '`[^`]*`' "$file")"
+  found=$?
+  if [ "$found" -gt 1 ]; then
+    cannot "$file could not be searched for pointers"
+    return
+  fi
   while IFS= read -r token || [ -n "$token" ]; do
+    token="${token#\`}"
+    token="${token%\`}"
     root="$base"
     case "$token" in '{KIT}/'*) token="${token#'{KIT}/'}"; root="$KIT" ;; esac
     first="${token%% *}"
@@ -40,7 +48,7 @@ check_pointers() {
     [ -e "$root/$token" ] && continue
     case "$first" in bin/*) [ -e "$root/$first" ] && continue ;; esac
     fail "$file points to $token, which is not there"
-  done < <(grep -o '`[^`]*`' "$file" | tr -d '`')
+  done <<< "$tokens"
 }
 
 check_size() {
@@ -60,7 +68,9 @@ core_cap="$(limit core_words)" || cannot "bin/limits has no number for core_word
 project_cap="$(limit project_words)" || cannot "bin/limits has no number for project_words"
 
 for required in core.md AGENTS.md projects.md; do
-  [ -r "$KIT/$required" ] || cannot "$required is missing from the kit or cannot be read"
+  if [ ! -f "$KIT/$required" ] || [ ! -r "$KIT/$required" ]; then
+    cannot "$required is missing from the kit or cannot be read"
+  fi
 done
 
 if [ "$cannots" -gt 0 ]; then
@@ -77,6 +87,7 @@ for file in "$KIT"/core.md "$KIT"/AGENTS.md "$KIT"/START-HERE.md "$KIT"/rig.md \
   [ -e "$file" ] && check_pointers "$file" "$KIT"
 done
 
+line=""
 while IFS= read -r line || [ -n "$line" ]; do
   line="${line%$'\r'}"
   entry="${line#"${line%%[![:space:]]*}"}"
@@ -100,7 +111,7 @@ while IFS= read -r line || [ -n "$line" ]; do
 done < "$KIT/projects.md"
 
 check_installed() {
-  local expected target seen=0
+  local expected target="" seen=0
   expected="$(mktemp "${TMPDIR:-/tmp}/agent-kit-check.XXXXXX")" || { cannot "no scratch file could be made"; return; }
   if ! render_core > "$expected" || [ ! -s "$expected" ]; then
     rm -f "$expected"

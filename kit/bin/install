@@ -5,8 +5,12 @@ KIT="$(kit_root)" || { echo "the kit folder could not be found"; exit 2; }
 
 usage() {
   echo "usage: bin/install [--replace] claude|codex|both"
+  echo "       bin/install            refreshes the copies installed before"
   exit 2
 }
+
+CLAUDE_TARGET="$HOME/.claude/CLAUDE.md"
+CODEX_TARGET="$HOME/.codex/AGENTS.md"
 
 replace=0
 which=""
@@ -17,7 +21,6 @@ for arg in "$@"; do
     *) usage ;;
   esac
 done
-[ -n "$which" ] || usage
 
 if ! core_is_set_up; then
   echo "REFUSED  core.md is not filled in yet. Run setup first."
@@ -36,8 +39,18 @@ keep_copy() {
   printf '%s' "$keep"
 }
 
+record_target() {
+  local target="$1" file="$KIT/.installed"
+  grep -qxF "$target" "$file" 2>/dev/null && return 0
+  if [ -s "$file" ] && [ -n "$(tail -c 1 "$file")" ]; then
+    printf '\n' >> "$file" 2>/dev/null || return 1
+  fi
+  printf '%s\n' "$target" >> "$file" 2>/dev/null
+}
+
 install_one() {
-  local name="$1" dir="$HOME/$2" target="$HOME/$2/$3" keep tmp
+  local name="$1" target="$2" dir keep fresh proof
+  dir="$(dirname "$target")"
   if [ ! -d "$dir" ]; then
     echo "REFUSED  $name: there is no folder $dir. Is $name installed for this user?"
     return 1
@@ -58,35 +71,63 @@ install_one() {
       echo "         again with --replace; the old file is kept under archive/replaced."
       return 1
     fi
-    if ! keep="$(keep_copy "$target" "$KIT/archive/replaced/$name-$3.$(date +%Y%m%d-%H%M%S)")"; then
+    if ! keep="$(keep_copy "$target" "$KIT/archive/replaced/$name-$(basename "$target").$(date +%Y%m%d-%H%M%S)")"; then
       echo "REFUSED  $name: could not keep a copy of $target, so it was left alone."
       return 1
     fi
     echo "kept     the old $target at $keep"
   fi
-  tmp="$target.agent-kit.$$"
-  if ! render_core > "$tmp" || [ ! -s "$tmp" ]; then
-    rm -f "$tmp"
-    echo "FAILED   $name: core.md could not be turned into its installed form"
+  fresh="$target.agent-kit-new.$$"
+  proof="$target.agent-kit-proof.$$"
+  if ! render_core > "$fresh" || [ ! -s "$fresh" ] || ! cp "$fresh" "$proof"; then
+    rm -f "$fresh" "$proof"
+    echo "FAILED   $name: core.md could not be turned into its installed form in $dir"
     return 1
   fi
-  if ! cp "$tmp" "$target" || ! cmp -s "$tmp" "$target"; then
-    rm -f "$tmp"
+  if ! mv -f "$fresh" "$target" || ! cmp -s "$proof" "$target"; then
+    rm -f "$fresh" "$proof"
     echo "FAILED   $name: $target could not be written, or reads back different"
     return 1
   fi
-  rm -f "$tmp"
-  if ! grep -qxF "$target" "$KIT/.installed" 2>/dev/null; then
-    if ! printf '%s\n' "$target" >> "$KIT/.installed" 2>/dev/null; then
-      echo "FAILED   $name: $target was written, but the kit could not record it,"
-      echo "         so bin/check will not watch it. Look at .installed in the kit."
-      return 1
-    fi
+  rm -f "$proof"
+  if ! record_target "$target"; then
+    echo "FAILED   $name: $target was written, but the kit could not record it,"
+    echo "         so bin/check will not watch it. Look at .installed in the kit."
+    return 1
   fi
   echo "installed $name: $target ($(words_in "$target") words)"
 }
 
+refresh_recorded() {
+  local target seen=0 status=0
+  if [ ! -f "$KIT/.installed" ] || [ ! -r "$KIT/.installed" ]; then
+    usage
+  fi
+  while IFS= read -r target || [ -n "$target" ]; do
+    target="${target%$'\r'}"
+    [ -n "$target" ] || continue
+    seen=$((seen + 1))
+    case "$target" in
+      "$CLAUDE_TARGET") install_one Claude "$target" || status=1 ;;
+      "$CODEX_TARGET") install_one Codex "$target" || status=1 ;;
+      *)
+        echo "REFUSED  $target is recorded in .installed but is not a place this kit installs to."
+        status=1
+        ;;
+    esac
+  done < "$KIT/.installed"
+  [ "$seen" -gt 0 ] || usage
+  return "$status"
+}
+
 status=0
-case "$which" in claude | both) install_one Claude .claude CLAUDE.md || status=1 ;; esac
-case "$which" in codex | both) install_one Codex .codex AGENTS.md || status=1 ;; esac
+case "$which" in
+  '') refresh_recorded || status=1 ;;
+  claude) install_one Claude "$CLAUDE_TARGET" || status=1 ;;
+  codex) install_one Codex "$CODEX_TARGET" || status=1 ;;
+  both)
+    install_one Claude "$CLAUDE_TARGET" || status=1
+    install_one Codex "$CODEX_TARGET" || status=1
+    ;;
+esac
 exit "$status"

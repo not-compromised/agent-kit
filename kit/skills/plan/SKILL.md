@@ -35,4 +35,4 @@ Leave the other lines at "(not yet)". They are filled in later, each by the phas
 - `Undo:` by the build, with how to put it back;
 - `Sent:` after a send, with the date.
 
-Each stays on one line, and no other line in the plan starts with one of those words and a colon.
+Each stays on one line under the "## Record" heading, one line for each word. That heading and those lines are all `bin/gate` reads.

@@ -14,7 +14,7 @@ This is loaded into every thread. "I" is the person you work for. The kit it com
 - **Full stop.** Build it and have it reviewed. Leave it beside what is live and switch nothing in.
 - **Full send.** The same, then switch it in and check that it works. I am not watching.
 - **Report only.** Look and tell me. Change nothing.
-- **I'm live.** Write the time into `{KIT}/LIVE`. Until I say "I'm off", change nothing on my PC and send nothing. Designing and planning can go on. "I'm off" deletes that file.
+- **I'm live.** Write the time into `{KIT}/LIVE`. Until I say "I'm off", send nothing and change nothing on my PC. Designing and planning can go on, and writing their decisions and plans down is allowed. "I'm off" deletes that file.
 - **Neither word** on planned work means full stop.
 
 ## The phases
@@ -40,7 +40,7 @@ Everything else that changes my PC or a project is planned work. Before a send, 
 
 What I asked for is approved. Stop and ask only for:
 
-- any change while I am live;
+- any change while I am live, other than writing down a decision or a plan;
 - stream keys, logins or passwords;
 - anything my viewers would see or hear that I did not ask for;
 - spending money, or a new paid service;
