@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+set -u
+. "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+KIT="$(kit_root)" || { echo "CANNOT CHECK  the kit folder could not be found"; exit 2; }
+
+fails=0
+cannots=0
+fail() { printf 'FAIL  %s\n' "$*"; fails=$((fails + 1)); }
+cannot() { printf 'CANNOT CHECK  %s\n' "$*"; cannots=$((cannots + 1)); }
+ok() { printf 'ok    %s\n' "$*"; }
+
+limit() {
+  local value
+  [ -r "$KIT/bin/limits" ] || return 1
+  value="$(awk -v key="$1" '$1 == key { print $2; exit }' "$KIT/bin/limits")"
+  case "$value" in '' | *[!0-9]*) return 1 ;; esac
+  printf '%s' "$value"
+}
+
+is_pointer() {
+  case "$1" in *'<'* | *'>'* | *'*'* | *'{'*) return 1 ;; esac
+  case "$1" in
+    core.md | rig.md | projects.md | changes.md | AGENTS.md | CLAUDE.md | START-HERE.md) return 0 ;;
+    skills/* | bin/* | decisions/* | plans/* | topics/* | archive/* | notes/*) return 0 ;;
+  esac
+  return 1
+}
+
+check_pointers() {
+  local file="$1" base="$2" token="" root first tokens found
+  if [ ! -f "$file" ] || [ ! -r "$file" ]; then
+    cannot "$file cannot be read"
+    return
+  fi
+  tokens="$(grep -o '`[^`]*`' "$file")"
+  found=$?
+  if [ "$found" -gt 1 ]; then
+    cannot "$file could not be searched for pointers"
+    return
+  fi
+  while IFS= read -r token || [ -n "$token" ]; do
+    token="${token#\`}"
+    token="${token%\`}"
+    root="$base"
+    case "$token" in '{KIT}/'*) token="${token#'{KIT}/'}"; root="$KIT" ;; esac
+    first="${token%% *}"
+    is_pointer "$first" || continue
+    [ -e "$root/$token" ] && continue
+    case "$first" in bin/*) [ -e "$root/$first" ] && continue ;; esac
+    fail "$file points to $token, which is not there"
+  done <<< "$tokens"
+}
+
+check_size() {
+  local file="$1" cap="$2" count
+  if ! count="$(words_in "$file" 2>/dev/null)"; then
+    cannot "$file cannot be read"
+    return
+  fi
+  if [ "$count" -gt "$cap" ]; then
+    fail "$file is $count words; the limit is $cap. Cull before adding."
+  else
+    ok "$file is $count of $cap words"
+  fi
+}
+
+core_cap="$(limit core_words)" || cannot "bin/limits has no number for core_words"
+project_cap="$(limit project_words)" || cannot "bin/limits has no number for project_words"
+
+for required in core.md AGENTS.md projects.md; do
+  if [ ! -f "$KIT/$required" ] || [ ! -r "$KIT/$required" ]; then
+    cannot "$required is missing from the kit or cannot be read"
+  fi
+done
+
+if [ "$cannots" -gt 0 ]; then
+  echo "could not check: $cannots thing(s) above are missing"
+  exit 2
+fi
+
+check_size "$KIT/core.md" "$core_cap"
+check_size "$KIT/AGENTS.md" "$project_cap"
+
+for file in "$KIT"/core.md "$KIT"/AGENTS.md "$KIT"/START-HERE.md "$KIT"/rig.md \
+  "$KIT"/projects.md "$KIT"/changes.md "$KIT"/decisions/README.md "$KIT"/plans/README.md \
+  "$KIT"/skills/*/SKILL.md "$KIT"/topics/*.md; do
+  [ -e "$file" ] && check_pointers "$file" "$KIT"
+done
+
+line=""
+while IFS= read -r line || [ -n "$line" ]; do
+  line="${line%$'\r'}"
+  entry="${line#"${line%%[![:space:]]*}"}"
+  case "$entry" in '-'*) ;; *) continue ;; esac
+  name="$(printf '%s\n' "$entry" | awk -F'[|]' 'NF == 3 { sub(/^-[ \t]*/, "", $1); sub(/[ \t]+$/, "", $1); print $1 }')"
+  folder="$(printf '%s\n' "$entry" | awk -F'[|]' 'NF == 3 { sub(/^[ \t]+/, "", $2); sub(/[ \t]+$/, "", $2); print $2 }')"
+  if [ -z "$name" ] || [ -z "$folder" ]; then
+    fail "projects.md has a line not written as: - name | folder | what it is"
+    continue
+  fi
+  if [ ! -d "$folder" ]; then
+    fail "project $name: the folder $folder is not there"
+    continue
+  fi
+  if [ ! -e "$folder/AGENTS.md" ]; then
+    fail "project $name: $folder has no AGENTS.md"
+    continue
+  fi
+  check_size "$folder/AGENTS.md" "$project_cap"
+  check_pointers "$folder/AGENTS.md" "$folder"
+done < "$KIT/projects.md"
+
+check_installed() {
+  local expected crc="" size="" target="" seen=0
+  expected="$(mktemp "${TMPDIR:-/tmp}/agent-kit-check.XXXXXX")" || { cannot "no scratch file could be made"; return; }
+  if ! render_core > "$expected" || [ ! -s "$expected" ]; then
+    rm -f "$expected"
+    cannot "core.md could not be turned into its installed form"
+    return
+  fi
+  while read -r crc size target || [ -n "$crc" ]; do
+    target="${target%$'\r'}"
+    [ -n "$crc$size$target" ] || continue
+    if ! record_line_ok "$crc" "$size" "$target"; then
+      cannot "the kit's record of installs has a line that is not a record. Look at .installed."
+      continue
+    fi
+    seen=$((seen + 1))
+    if [ ! -e "$target" ]; then
+      fail "the installed copy at $target is gone. Run bin/install."
+    elif [ ! -r "$target" ]; then
+      cannot "the installed copy at $target cannot be read"
+    elif cmp -s "$expected" "$target"; then
+      ok "installed copy at $target matches core.md"
+    else
+      fail "the installed copy at $target does not match core.md. Run bin/install."
+    fi
+  done < "$KIT/.installed"
+  rm -f "$expected"
+  [ "$seen" -gt 0 ] || [ "$cannots" -gt 0 ] || fail "core.md is not installed anywhere, so no thread loads it. Run bin/install."
+}
+
+if ! core_is_set_up; then
+  fail "setup has not been run: core.md does not say 'Setup: done'. Say: set up."
+elif [ ! -e "$KIT/.installed" ]; then
+  fail "core.md is not installed anywhere, so no thread loads it. Run bin/install."
+elif [ ! -f "$KIT/.installed" ] || [ ! -r "$KIT/.installed" ]; then
+  cannot "the record of where core.md is installed cannot be read"
+else
+  check_installed
+fi
+
+if [ "$cannots" -gt 0 ]; then
+  echo "could not check: $cannots thing(s) above could not be read"
+  exit 2
+fi
+if [ "$fails" -gt 0 ]; then
+  echo "check failed: $fails problem(s)"
+  exit 1
+fi
+echo "check passed"

@@ -1,0 +1,184 @@
+#!/usr/bin/env bash
+set -u
+. "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+KIT="$(kit_root)" || { echo "the kit folder could not be found"; exit 2; }
+
+usage() {
+  echo "usage: bin/install [--replace] claude|codex|both"
+  echo "       bin/install [--replace]     refreshes the copies installed before"
+  exit 2
+}
+
+CLAUDE_TARGET="$HOME/.claude/CLAUDE.md"
+CODEX_TARGET="$HOME/.codex/AGENTS.md"
+
+replace=0
+which=""
+for arg in "$@"; do
+  case "$arg" in
+    --replace) replace=1 ;;
+    claude | codex | both) which="$arg" ;;
+    *) usage ;;
+  esac
+done
+
+if ! core_is_set_up; then
+  echo "REFUSED  core.md is not filled in yet. Run setup first."
+  exit 1
+fi
+
+untouched_since_install() {
+  local recorded current
+  recorded="$(recorded_sum "$1")" || return 1
+  current="$(sum_of "$1")" || return 1
+  [ "$recorded" = "$current" ]
+}
+
+LOCK="$KIT/.installed.lock"
+if ! mkdir "$LOCK" 2>/dev/null; then
+  if [ -d "$LOCK" ]; then
+    echo "REFUSED  another install is running in this kit, or one stopped partway."
+    echo "         If none is running, remove the folder .installed.lock in the kit and run again."
+  else
+    echo "REFUSED  the kit folder cannot be written to, so nothing was installed."
+  fi
+  exit 1
+fi
+trap 'rmdir "$LOCK" 2>/dev/null' EXIT
+
+half_done_refresh() {
+  recorded_sum "$1" > /dev/null && cmp -s "$2" "$1"
+}
+
+keep_copy() {
+  local target="$1" stem="$2" keep n=1
+  mkdir -p "$KIT/archive/replaced" || return 1
+  keep="$stem"
+  while [ -e "$keep" ] || [ -L "$keep" ]; do
+    n=$((n + 1))
+    keep="$stem-$n"
+  done
+  cp -p "$target" "$keep" && cmp -s "$target" "$keep" || return 1
+  printf '%s' "$keep"
+}
+
+record_target() {
+  local target="$1" file="$KIT/.installed" next="$KIT/.installed.next.$$" sum crc="" size="" path=""
+  sum="$(sum_of "$target")" || return 1
+  if [ -e "$file" ] && [ ! -f "$file" ]; then
+    return 1
+  fi
+  : > "$next" 2>/dev/null || return 1
+  if [ -f "$file" ]; then
+    while read -r crc size path || [ -n "$crc" ]; do
+      path="${path%$'\r'}"
+      record_line_ok "$crc" "$size" "$path" || continue
+      [ "$path" = "$target" ] && continue
+      printf '%s %s %s\n' "$crc" "$size" "$path" >> "$next" || { rm -f "$next"; return 1; }
+    done < "$file"
+  fi
+  if ! printf '%s %s\n' "$sum" "$target" >> "$next" || ! mv -f "$next" "$file"; then
+    rm -f "$next"
+    return 1
+  fi
+}
+
+install_one() {
+  local name="$1" target="$2" dir keep fresh proof
+  dir="$(dirname "$target")"
+  if [ ! -d "$dir" ]; then
+    echo "REFUSED  $name: there is no folder $dir. Is $name installed for this user?"
+    return 1
+  fi
+  if [ -L "$target" ]; then
+    echo "REFUSED  $name: $target is a link to another file. This kit does not write"
+    echo "         through a link or replace one. Show the person where it points."
+    return 1
+  fi
+  if [ -e "$target" ] && [ ! -f "$target" ]; then
+    echo "REFUSED  $name: $target is not an ordinary file."
+    return 1
+  fi
+  fresh="$target.agent-kit-new.$$"
+  proof="$target.agent-kit-proof.$$"
+  if ! render_core > "$fresh" || [ ! -s "$fresh" ] || ! cp "$fresh" "$proof"; then
+    rm -f "$fresh" "$proof"
+    echo "FAILED   $name: core.md could not be turned into its installed form in $dir"
+    return 1
+  fi
+  if [ -e "$target" ] && ! untouched_since_install "$target" && ! half_done_refresh "$target" "$proof"; then
+    if [ "$replace" != 1 ]; then
+      rm -f "$fresh" "$proof"
+      echo "REFUSED  $name: $target holds something this kit did not write, or was changed"
+      echo "         by hand since the kit wrote it. Read it, and tell the person what is"
+      echo "         there. To replace it, run again with --replace; the old file is kept"
+      echo "         under archive/replaced in the kit."
+      return 1
+    fi
+    if ! keep="$(keep_copy "$target" "$KIT/archive/replaced/$name-$(basename "$target").$(date +%Y%m%d-%H%M%S)")"; then
+      rm -f "$fresh" "$proof"
+      echo "REFUSED  $name: could not keep a copy of $target, so it was left alone."
+      return 1
+    fi
+    echo "kept     the old $target at $keep"
+  fi
+  if [ -e "$target" ] && ! chmod --reference="$target" "$fresh"; then
+    rm -f "$fresh" "$proof"
+    echo "FAILED   $name: could not give the new file the permissions $target has"
+    return 1
+  fi
+  if ! mv -f "$fresh" "$target" || ! cmp -s "$proof" "$target"; then
+    rm -f "$fresh" "$proof"
+    echo "FAILED   $name: $target could not be written, or reads back different"
+    return 1
+  fi
+  rm -f "$proof"
+  if ! record_target "$target"; then
+    echo "FAILED   $name: $target was written, but the kit could not record it,"
+    echo "         so bin/check will not watch it. Look at .installed in the kit."
+    return 1
+  fi
+  echo "installed $name: $target ($(words_in "$target") words)"
+}
+
+refresh_recorded() {
+  local crc="" size="" target="" seen=0 status=0 targets=()
+  if [ ! -f "$KIT/.installed" ] || [ ! -r "$KIT/.installed" ]; then
+    usage
+  fi
+  while read -r crc size target || [ -n "$crc" ]; do
+    target="${target%$'\r'}"
+    [ -n "$crc$size$target" ] || continue
+    if ! record_line_ok "$crc" "$size" "$target"; then
+      echo "REFUSED  .installed in the kit has a line that is not a record of an install."
+      status=1
+      continue
+    fi
+    targets+=("$target")
+  done < "$KIT/.installed"
+  for target in ${targets[@]+"${targets[@]}"}; do
+    seen=$((seen + 1))
+    case "$target" in
+      "$CLAUDE_TARGET") install_one Claude "$target" || status=1 ;;
+      "$CODEX_TARGET") install_one Codex "$target" || status=1 ;;
+      *)
+        echo "REFUSED  $target is recorded in .installed but is not a place this kit installs to."
+        status=1
+        ;;
+    esac
+  done
+  [ "$seen" -gt 0 ] || [ "$status" != 0 ] || usage
+  return "$status"
+}
+
+status=0
+case "$which" in
+  '') refresh_recorded || status=1 ;;
+  claude) install_one Claude "$CLAUDE_TARGET" || status=1 ;;
+  codex) install_one Codex "$CODEX_TARGET" || status=1 ;;
+  both)
+    install_one Claude "$CLAUDE_TARGET" || status=1
+    install_one Codex "$CODEX_TARGET" || status=1
+    ;;
+esac
+exit "$status"
