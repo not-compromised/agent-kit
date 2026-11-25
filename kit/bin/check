@@ -111,16 +111,20 @@ while IFS= read -r line || [ -n "$line" ]; do
 done < "$KIT/projects.md"
 
 check_installed() {
-  local expected target="" seen=0
+  local expected crc="" size="" target="" seen=0
   expected="$(mktemp "${TMPDIR:-/tmp}/agent-kit-check.XXXXXX")" || { cannot "no scratch file could be made"; return; }
   if ! render_core > "$expected" || [ ! -s "$expected" ]; then
     rm -f "$expected"
     cannot "core.md could not be turned into its installed form"
     return
   fi
-  while IFS= read -r target || [ -n "$target" ]; do
+  while read -r crc size target || [ -n "$crc" ]; do
     target="${target%$'\r'}"
-    [ -n "$target" ] || continue
+    [ -n "$crc$size$target" ] || continue
+    if ! record_line_ok "$crc" "$size" "$target"; then
+      cannot "the kit's record of installs has a line that is not a record. Look at .installed."
+      continue
+    fi
     seen=$((seen + 1))
     if [ ! -e "$target" ]; then
       fail "the installed copy at $target is gone. Run bin/install."
@@ -133,7 +137,7 @@ check_installed() {
     fi
   done < "$KIT/.installed"
   rm -f "$expected"
-  [ "$seen" -gt 0 ] || fail "core.md is not installed anywhere, so no thread loads it. Run bin/install."
+  [ "$seen" -gt 0 ] || [ "$cannots" -gt 0 ] || fail "core.md is not installed anywhere, so no thread loads it. Run bin/install."
 }
 
 if ! core_is_set_up; then

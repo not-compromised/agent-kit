@@ -278,7 +278,7 @@ run bash "$KIT/bin/check"
 expect "check fails when the install record is blank" 1 "not installed anywhere"
 
 ready_kit lastline
-printf '%s' "$WORK/lastline/home/.claude/GONE.md" > "$KIT/.installed"
+printf '1 1 %s' "$WORK/lastline/home/.claude/GONE.md" > "$KIT/.installed"
 run bash "$KIT/bin/check"
 expect "check reads an install record with no final newline" 1 "is gone"
 
@@ -395,7 +395,8 @@ expect "check cannot check a project list that is a folder" 2 "CANNOT CHECK"
 
 ready_kit joinrecord
 mkdir -p "$HOME/.codex"
-printf '%s' "$HOME/.claude/CLAUDE.md" > "$KIT/.installed"
+printf '%s' "$(cat "$KIT/.installed")" > "$KIT/.installed.new"
+mv "$KIT/.installed.new" "$KIT/.installed"
 run bash "$KIT/bin/install" codex
 expect "install adds a second app to a record with no final newline" 0 "installed Codex"
 holds "the record then holds two separate lines" test "$(grep -c . "$KIT/.installed")" = 2
@@ -410,10 +411,58 @@ run bash "$KIT/bin/check"
 expect "check passes after that refresh" 0 "check passed"
 
 ready_kit strayrecord
-printf '%s\n' "$WORK/strayrecord/elsewhere.md" > "$KIT/.installed"
+printf '1 1 %s\n' "$WORK/strayrecord/elsewhere.md" > "$KIT/.installed"
 run bash "$KIT/bin/install"
 expect "install refuses to refresh a place it never installs to" 1 "not a place this kit installs"
 holds "nothing is written there" test ! -e "$WORK/strayrecord/elsewhere.md"
+
+ready_kit copiedheader
+mkdir -p "$HOME/.codex"
+cp "$HOME/.claude/CLAUDE.md" "$HOME/.codex/AGENTS.md"
+printf '\nmy own codex rule\n' >> "$HOME/.codex/AGENTS.md"
+run bash "$KIT/bin/install" codex
+expect "install refuses a file made by copying the kit's and adding to it" 1 "did not write"
+holds "the added line is still there" grep -qxF "my own codex rule" "$HOME/.codex/AGENTS.md"
+
+ready_kit handedit
+printf '\na line I added by hand\n' >> "$HOME/.claude/CLAUDE.md"
+run bash "$KIT/bin/install"
+expect "install refuses to wipe a hand edit to its own copy" 1 "did not write"
+holds "the hand edit is still there" grep -qxF "a line I added by hand" "$HOME/.claude/CLAUDE.md"
+run bash "$KIT/bin/install" --replace
+expect "install replaces a hand-edited copy when told to" 0 "kept"
+holds "the hand-edited copy is kept in the archive" \
+  bash -c 'grep -qxF "a line I added by hand" "$1"/archive/replaced/*' _ "$KIT"
+run bash "$KIT/bin/check"
+expect "check passes after that replacement" 0 "check passed"
+
+ready_kit keepmode
+chmod 600 "$HOME/.claude/CLAUDE.md"
+printf '\nA new line in the kit.\n' >> "$KIT/core.md"
+run bash "$KIT/bin/install"
+expect "install refreshes a copy the person locked down" 0 "installed Claude"
+holds "the copy keeps the permissions it had" test "$(stat -c %a "$HOME/.claude/CLAUDE.md")" = 600
+
+ready_kit badrecord
+printf 'this is not a record line\n' > "$KIT/.installed"
+run bash "$KIT/bin/check"
+expect "check cannot check an install record it cannot read as one" 2 "CANNOT CHECK"
+
+new_kit gate3
+{
+  printf '# A plan\n\nA finished record looks like this:\n\n```\n'
+  printf '## Record\n\nAgreed: "yes"\nProof: saw it\nReview: approved\nUndo: put it back\n'
+  printf '```\n'
+} > "$WORK/fenced-only.md"
+run bash "$KIT/bin/gate" "$WORK/fenced-only.md"
+expect "gate refuses a plan whose only record is an example block" 1 'no "## Record" section'
+
+{
+  cat "$WORK/fenced-only.md"
+  printf '\n## Record\n\nAgreed: "go ahead" (2026-01-01)\nProof: heard no echo\nReview: approved 2026-01-01\nUndo: load the old profile\nSent: (not yet)\n'
+} > "$WORK/fenced-and-real.md"
+run bash "$KIT/bin/gate" "$WORK/fenced-and-real.md"
+expect "gate passes a real record that follows an example block" 0 "gate passed"
 
 printf '\n%s passed, %s failed\n' "$passed" "$failed"
 [ "$failed" = 0 ]

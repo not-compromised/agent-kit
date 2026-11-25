@@ -36,6 +36,12 @@ Send the `kit/` folder, renamed to whatever they like. They follow `START-HERE.m
 
     bash tests/run.sh
 
+## What the checks cannot do
+
+- `bin/gate` checks that the plan's record is filled in. It cannot tell whether what is written there is true.
+- `bin/install` knows a file is its own only by its record of what it last wrote there. A copy changed by hand since then is treated as someone else's and is never overwritten without being asked.
+- `bin/check` proves the installed copy matches. Only a new thread answering from it proves the agent app loads it.
+
 ## What has not been tried
 
 - Nothing here has run on Windows. The scripts are written for the bash that comes with Git for Windows.

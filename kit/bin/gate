@@ -19,7 +19,16 @@ if [ -e "$KIT/LIVE" ] || [ -L "$KIT/LIVE" ]; then
   exit 1
 fi
 
-sections="$(awk '{ sub(/[ \t\r]+$/, "") } $0 == "## Record" { n++ } END { print n + 0 }' "$plan")" || {
+outside_examples="$(awk '
+  { sub(/[ \t\r]+$/, "") }
+  /^[ ]?[ ]?[ ]?(```|~~~)/ { fenced = !fenced; next }
+  !fenced { print }
+' "$plan")" || {
+  echo "CANNOT CHECK  $plan could not be read"
+  exit 2
+}
+
+sections="$(printf '%s\n' "$outside_examples" | awk '$0 == "## Record" { n++ } END { print n + 0 }')" || {
   echo "CANNOT CHECK  $plan could not be read"
   exit 2
 }
@@ -33,12 +42,11 @@ if [ "$sections" != 1 ]; then
   exit 1
 fi
 
-record="$(awk '
-  { sub(/[ \t\r]+$/, "") }
+record="$(printf '%s\n' "$outside_examples" | awk '
   $0 == "## Record" { inside = 1; next }
   /^## / { inside = 0 }
   inside { print }
-' "$plan")"
+')"
 
 count() {
   printf '%s\n' "$record" | awk -v key="$1:" 'index($0, key) == 1 { n++ } END { print n + 0 }'

@@ -5,7 +5,7 @@ KIT="$(kit_root)" || { echo "the kit folder could not be found"; exit 2; }
 
 usage() {
   echo "usage: bin/install [--replace] claude|codex|both"
-  echo "       bin/install            refreshes the copies installed before"
+  echo "       bin/install [--replace]     refreshes the copies installed before"
   exit 2
 }
 
@@ -27,6 +27,13 @@ if ! core_is_set_up; then
   exit 1
 fi
 
+untouched_since_install() {
+  local recorded current
+  recorded="$(recorded_sum "$1")" || return 1
+  current="$(sum_of "$1")" || return 1
+  [ "$recorded" = "$current" ]
+}
+
 keep_copy() {
   local target="$1" stem="$2" keep n=1
   mkdir -p "$KIT/archive/replaced" || return 1
@@ -40,12 +47,24 @@ keep_copy() {
 }
 
 record_target() {
-  local target="$1" file="$KIT/.installed"
-  grep -qxF "$target" "$file" 2>/dev/null && return 0
-  if [ -s "$file" ] && [ -n "$(tail -c 1 "$file")" ]; then
-    printf '\n' >> "$file" 2>/dev/null || return 1
+  local target="$1" file="$KIT/.installed" next="$KIT/.installed.next.$$" sum crc="" size="" path=""
+  sum="$(sum_of "$target")" || return 1
+  if [ -e "$file" ] && [ ! -f "$file" ]; then
+    return 1
   fi
-  printf '%s\n' "$target" >> "$file" 2>/dev/null
+  : > "$next" 2>/dev/null || return 1
+  if [ -f "$file" ]; then
+    while read -r crc size path || [ -n "$crc" ]; do
+      path="${path%$'\r'}"
+      record_line_ok "$crc" "$size" "$path" || continue
+      [ "$path" = "$target" ] && continue
+      printf '%s %s %s\n' "$crc" "$size" "$path" >> "$next" || { rm -f "$next"; return 1; }
+    done < "$file"
+  fi
+  if ! printf '%s %s\n' "$sum" "$target" >> "$next" || ! mv -f "$next" "$file"; then
+    rm -f "$next"
+    return 1
+  fi
 }
 
 install_one() {
@@ -64,11 +83,12 @@ install_one() {
     echo "REFUSED  $name: $target is not an ordinary file."
     return 1
   fi
-  if [ -e "$target" ] && ! written_by_kit "$target"; then
+  if [ -e "$target" ] && ! untouched_since_install "$target"; then
     if [ "$replace" != 1 ]; then
-      echo "REFUSED  $name: $target already holds instructions this kit did not write."
-      echo "         Read them, and tell the person what is there. To replace them, run"
-      echo "         again with --replace; the old file is kept under archive/replaced."
+      echo "REFUSED  $name: $target holds something this kit did not write, or was changed"
+      echo "         by hand since the kit wrote it. Read it, and tell the person what is"
+      echo "         there. To replace it, run again with --replace; the old file is kept"
+      echo "         under archive/replaced in the kit."
       return 1
     fi
     if ! keep="$(keep_copy "$target" "$KIT/archive/replaced/$name-$(basename "$target").$(date +%Y%m%d-%H%M%S)")"; then
@@ -82,6 +102,11 @@ install_one() {
   if ! render_core > "$fresh" || [ ! -s "$fresh" ] || ! cp "$fresh" "$proof"; then
     rm -f "$fresh" "$proof"
     echo "FAILED   $name: core.md could not be turned into its installed form in $dir"
+    return 1
+  fi
+  if [ -e "$target" ] && ! chmod --reference="$target" "$fresh"; then
+    rm -f "$fresh" "$proof"
+    echo "FAILED   $name: could not give the new file the permissions $target has"
     return 1
   fi
   if ! mv -f "$fresh" "$target" || ! cmp -s "$proof" "$target"; then
@@ -99,13 +124,21 @@ install_one() {
 }
 
 refresh_recorded() {
-  local target seen=0 status=0
+  local crc="" size="" target="" seen=0 status=0 targets=()
   if [ ! -f "$KIT/.installed" ] || [ ! -r "$KIT/.installed" ]; then
     usage
   fi
-  while IFS= read -r target || [ -n "$target" ]; do
+  while read -r crc size target || [ -n "$crc" ]; do
     target="${target%$'\r'}"
-    [ -n "$target" ] || continue
+    [ -n "$crc$size$target" ] || continue
+    if ! record_line_ok "$crc" "$size" "$target"; then
+      echo "REFUSED  .installed in the kit has a line that is not a record of an install."
+      status=1
+      continue
+    fi
+    targets+=("$target")
+  done < "$KIT/.installed"
+  for target in ${targets[@]+"${targets[@]}"}; do
     seen=$((seen + 1))
     case "$target" in
       "$CLAUDE_TARGET") install_one Claude "$target" || status=1 ;;
@@ -115,8 +148,8 @@ refresh_recorded() {
         status=1
         ;;
     esac
-  done < "$KIT/.installed"
-  [ "$seen" -gt 0 ] || usage
+  done
+  [ "$seen" -gt 0 ] || [ "$status" != 0 ] || usage
   return "$status"
 }
 
