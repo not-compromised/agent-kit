@@ -498,6 +498,8 @@ run bash "$KIT/bin/install"
 cp "$WORK/halfdone/old-record" "$KIT/.installed"
 run bash "$KIT/bin/install"
 expect "install finishes a refresh whose record was never written" 0 "installed Claude"
+holds "the record is brought up to date by that rerun" \
+  bash -c '! cmp -s "$1" "$2"' _ "$KIT/.installed" "$WORK/halfdone/old-record"
 run bash "$KIT/bin/check"
 expect "check passes after that" 0 "check passed"
 
@@ -508,6 +510,13 @@ expect "check passes after that" 0 "check passed"
 } > "$WORK/inline-ticks.md"
 run bash "$KIT/bin/gate" "$WORK/inline-ticks.md"
 expect "gate is not fooled by a line of inline code that starts like a code block" 1 'no "## Record" section'
+
+ready_kit plaincopy
+mkdir -p "$HOME/.codex"
+cp "$HOME/.claude/CLAUDE.md" "$HOME/.codex/AGENTS.md"
+run bash "$KIT/bin/install" codex
+expect "install does not claim a file that only matches, with no record of writing it" 1 "did not write"
+holds "no record is made for that file" bash -c '! grep -qF "/.codex/AGENTS.md" "$1"' _ "$KIT/.installed"
 
 printf '\n%s passed, %s failed\n' "$passed" "$failed"
 [ "$failed" = 0 ]
