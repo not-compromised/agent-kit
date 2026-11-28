@@ -21,7 +21,7 @@ Decisions are never culled. A decision stays until a new one replaces it (`decis
 2. **Did it ever change what an agent did?** A line that states what any agent would do anyway is a candidate. So is a rule about something that no longer exists.
 3. **Is it said twice?** Keep the copy in the right home and turn the other into a pointer, or cut it.
 
-A line the person approved in their own words is never reworded. It stays or it goes, whole.
+A line the person approved in their own words is never reworded. It stays or it goes, whole. The headings of the file loaded into every thread stay as they are written, because `bin/check` knows the file by them.
 
 ## Show before moving
 

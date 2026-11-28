@@ -32,7 +32,7 @@ One question a message, your recommendation first, then wait. Never ask for some
 
 ## 4. Write the file in their words
 
-Copy `~/.claude/CLAUDE.md` into the kit's `archive/` folder under today's date. Then apply their changes to it, keeping their phrasing. Leave the line "Setup: not done" as it is. Show the whole file in the chat and wait for a yes to those exact words. If they change something, show it again.
+Copy `~/.claude/CLAUDE.md` into the kit's `archive/` folder under today's date. Then apply their changes to it, keeping their phrasing. Keep its headings as they are written: `bin/check` knows the file by "How I check work", "The words", "When to stop and ask" and "How to report". Leave the line "Setup: not done" as it is. Show the whole file in the chat and wait for a yes to those exact words. If they change something, show it again.
 
 Only after their yes, change that line to "Setup: done" with today's date, and delete the sentence under it that starts setup.
 

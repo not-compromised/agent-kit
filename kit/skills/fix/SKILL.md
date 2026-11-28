@@ -24,7 +24,7 @@ Make the fault happen yourself, or have the person show you, and write down what
 
 Tell the person the cause and what you would change, and wait for their word. Then:
 
-- if it meets the whole of the small-change rule in your instructions (they asked for it, one step undoes it, nothing on the stop list), back up, change it, make the fault happen the same way again and watch it not happen;
+- if it meets the whole of the small-change rule in your instructions (they asked for it, one step undoes it, nothing on the stop list), look for the `LIVE` file again, then back up, change it, make the fault happen the same way again and watch it not happen;
 - otherwise it is planned work: write the plan (`skills/plan/SKILL.md`), and its "How we will know it worked" is the same steps that made it fail.
 
 ## Write it down
