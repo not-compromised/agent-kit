@@ -10,7 +10,7 @@ Write one when a later thread would ask "why is it like this?" or would change i
 - a limit the files do not show: what an app or a device cannot do, a rule a platform sets, something the person ruled on;
 - something that was tried or considered and turned down, which someone would suggest again.
 
-Do not write one for how a change was made, for a fact about the PC (that goes in `rig.md`), or for something still to do (that goes in a plan).
+Do not write one for how a change was made, or for a fact about the PC (that goes in `rig.md`).
 
 ## How to write one
 

@@ -9,11 +9,11 @@ Instructions grow on their own and never shrink on their own. Culling is how thi
 
 ## What gets culled
 
-- `core.md`, and each project's `AGENTS.md`: every line.
+- `~/.claude/CLAUDE.md`, the file loaded into every thread, and each project's `CLAUDE.md`: every line.
 - `rig.md`: every fact.
 - The longer notes a project file points to.
 
-Decisions are never culled. A decision stays until a new one replaces it (`decisions/README.md`). Plans and `changes.md` are history and stay.
+Decisions are never culled. A decision stays until a new one replaces it (`decisions/README.md`). `changes.md` is history and stays.
 
 ## Three questions for every line
 
@@ -21,7 +21,7 @@ Decisions are never culled. A decision stays until a new one replaces it (`decis
 2. **Did it ever change what an agent did?** A line that states what any agent would do anyway is a candidate. So is a rule about something that no longer exists.
 3. **Is it said twice?** Keep the copy in the right home and turn the other into a pointer, or cut it.
 
-A line the person approved in their own words is never reworded. It stays or it goes, whole.
+A line the person approved in their own words is never reworded. It stays or it goes, whole. The headings of the file loaded into every thread stay as they are written, because `bin/check` knows the file by them.
 
 ## Show before moving
 
@@ -29,7 +29,7 @@ Show the list: each line, which question it failed, and what you would do with i
 
 ## Moving
 
-Put each cut line into a file at the same path under `archive/` in the kit, under a first line saying the date and the file it came from. If `core.md` changed, run `bin/install` again so threads load the new words. Then run `bin/check` and commit.
+Put each cut line into a file at the same path under `archive/` in the kit, under a first line saying the date and the file it came from. Before changing the file loaded into every thread, copy the whole of it into `archive/` under today's date. Then run `bin/check` and commit.
 
 ## Before writing anything new
 

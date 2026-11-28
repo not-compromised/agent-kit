@@ -1,11 +1,10 @@
 # Start here
 
-1. Put this folder somewhere it will stay, such as Documents.
-2. In T3, add the folder as a project.
-3. Open a thread in it and say: set up
+This folder is your kit. Your agent reads it, so you never need to.
 
-The agent takes it from there. It looks at your PC without changing anything, asks you four questions, and then shows you how to use it.
+1. In T3, open the project called kit. If it is not there, add this folder as a project.
+2. Open a thread in it and say: set up
 
-You never need to read the other files. Ask the agent anything about how this works and it will answer from them.
+The agent looks at your PC without changing anything, asks you four questions, and then shows you what you can say to it.
 
-You need Git installed. On a Windows PC that is Git for Windows.
+Ask the agent anything about how this works and it will answer from these files.

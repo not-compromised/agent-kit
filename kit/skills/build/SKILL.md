@@ -1,48 +1,62 @@
 ---
 name: build
-description: Use when building an agreed plan, and when switching finished work in.
+description: Use when changing anything on the PC or in a project, or when something is broken, wrong or worse than it was.
 ---
 
 # Build
 
-Build only an agreed plan: its `Agreed:` line holds the person's words. If it does not, go back to `skills/plan/SKILL.md`.
+Any change, start to finish: look, back up, make it, prove it, clean up, recap.
 
-## Before changing anything
+## Start
 
-- Read the project's `AGENTS.md` and the decisions that cover what you will touch. For the PC itself, read `rig.md`.
-- If the kit's `LIVE` file exists, they are live. Build nothing: stop and say so. Designing and planning can go on.
-- Make the backup the plan names, and check you can read it back. A copy you have not opened is not a backup.
+1. Read the project's `CLAUDE.md` and the decisions that cover what you will touch. For the PC itself, read `rig.md`.
+2. If the kit's `LIVE` file exists, they are live. Look, but change nothing. For a fault, give them the quickest safe way round it that they can do by hand, and fix it afterwards.
+3. Start from what they asked and what is already decided. Find facts yourself. Use `skills/grilling/SKILL.md` only when a decision is theirs to make and still open.
+4. Back up what you will change into the kit's `backups/` folder and open the copy. A copy you have not opened is not a backup.
 
-## Build beside what is live
+## How to build
 
-Make the change in a copy wherever the app allows it: a duplicated scene collection, a saved profile, a new file beside the old one. The live setup stays as it was until a send.
+1. **The smallest change that works.** Something else you notice goes in the recap, not in this change.
+2. **Take away before you add.** Prefer the fix that removes a filter, a source or a setting over one that adds another on top.
+3. **Fix the cause.** Follow the fault back to the first place it goes wrong. A second setting that hides the first is not a fix.
+4. **Build beside what is live** wherever the app allows it: a duplicated scene collection, a saved profile, a new file beside the old one. The live setup stays as it was until it is switched in. Where there is no way to build beside it, making the change is switching it in, and the rules under "Switch it in" apply before you make it.
+5. **One thing at a time.** Change one thing, look, then the next.
+6. **Decide.** Pick names, layout and which setting does it yourself, and list each pick with the option you did not take in the recap. Stop only for the stop list.
 
-Make the smallest change that does what the plan says. Something else you notice goes in your report, not in this change.
+## When something is broken
 
-If the work turns out to need something the plan does not say, stop building. Change the plan, show the person, and get it agreed again.
+- **See it fail first.** Make the fault happen yourself, or have the person show you, and note what you did and what you saw. If it will not happen for you, say so, and ask when it last happened and what was running. Do not change a setting to see whether that helps.
+- **Ask what changed.** Look at `changes.md`, the project's history, and the dated facts in `rig.md` against what the PC says now. An app update or a driver update is a change.
+- **Test one thing at a time**, and put each test back before the next.
+- **Say the cause in one sentence** and show what you saw that proves it. Then fix it, make the fault happen the same way again, and watch it not happen.
 
 ## Prove it
 
-Do what "How we will know it worked" in the plan says, on the real thing, and look at the result. Then fill in two lines of the plan's record:
+Do what the person would do to see it working, and look at the result. Prove it on the copy beside the live setup when there is one. Take a screenshot when it is something they would look at. Claim only what you saw, and name what you could not check. When it can only be seen working once it is switched in, say so: on full stop that part waits for them, and on full send the check right after switching in is the proof. A change you cannot see working at all is not ready: say so and ask.
 
-- `Proof:` what you did and what you saw. If part of it cannot be seen without switching it in, say which part.
-- `Undo:` exactly how to put it back, and where the backup is.
+## Write the undo down
 
-Commit the project folder. A change to the PC outside a project folder also gets its line in the kit's `changes.md`.
+Before any review and before anything is switched in:
+
+- A change to the PC or to an app's settings gets its line in the kit's `changes.md`: the date, what changed, the backup, how to undo it.
+- Commit the project folder. Look at what the commit holds first: no backup goes in, and no copy of an app's settings.
 
 ## Review
 
-Ask for the review (`skills/review/SKILL.md`) and write its result on the `Review:` line.
+Work bigger than a change that one step undoes gets one review by a second agent, the way `skills/review/SKILL.md` says, before it is called finished or switched in. A change that one step undoes gets none, and the recap says so.
 
-**Full stop ends here.** Tell them what is built, where it sits, and that it is not switched in.
+If no second agent can start, or a finding is still disputed, stop and ask the person before anything is switched in.
 
-## Send
+## Switch it in
 
-Only on full send.
+On full stop, leave it finished beside the live setup and tell them how it gets switched in. If it could not be built beside the live setup, stop before making it and say that making it is the switch-in.
 
-1. Run `bin/gate` from the kit on the plan file. If it refuses, fix what it names. Never switch anything in around it.
-2. Switch the work in.
-3. Do the plan's checks again, on the live setup this time. If one fails, put it back with the `Undo:` steps first, then say what happened.
-4. Write the date on the `Sent:` line and commit.
+On full send, or with neither word for a change that one step undoes: look for the `LIVE` file again, switch it in, and do the same check again on the live setup. If it fails, put it back with the undo first, then say what happened.
 
-Report the way `core.md` says: what now works, the proof, the undo, and anything left for them.
+## Clean up
+
+When it is done and seen working, remove what you made along the way in this task: test recordings, scratch files, trial copies of scenes or profiles that are not the finished one. Those are yours to remove without asking. Anything that was there before you started stays. Keep the backup the undo names. Say what you removed, what is still there and why.
+
+A fact you found goes in `rig.md` or the project's notes, with the date. A choice someone would make again differently gets a decision (`decisions/README.md`).
+
+Then recap the way "Recap" in your instructions says.
