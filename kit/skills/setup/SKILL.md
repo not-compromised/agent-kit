@@ -25,14 +25,14 @@ Tell them what you found in three lines and ask whether anything is wrong.
 
 One question a message, your recommendation first, then wait. Never ask for something you could find by looking. The file already holds starting words for each. They keep them, change them or strike them.
 
-1. **How do you check work?** Read them "How I check work". It says they judge by using the PC, and that you must have seen the work working before you hand it over. Ask what is different for them.
+1. **How do you work?** Read them "How I work". It says they judge by using the PC, that you must have seen the work working before you hand it over, and that you take whole problems and clean up after. Ask what is different for them.
 2. **The words.** Read them the list under "The words" and what each does. They may rename any of them.
-3. **When to stop and ask.** Read them the list. They strike lines or add their own.
-4. **How to report.** Read them "How to report". Ask how long, what comes first, screenshots or not.
+3. **When to stop.** Read them the list. They strike lines or add their own.
+4. **The recap.** Read them "Recap". Ask how long, what comes first, screenshots or not.
 
 ## 4. Write the file in their words
 
-Copy `~/.claude/CLAUDE.md` into the kit's `archive/` folder under today's date. Then apply their changes to it, keeping their phrasing. Keep its headings as they are written: `bin/check` knows the file by "How I check work", "The words", "When to stop and ask" and "How to report". Leave the line "Setup: not done" as it is. Show the whole file in the chat and wait for a yes to those exact words. If they change something, show it again.
+Copy `~/.claude/CLAUDE.md` into the kit's `archive/` folder under today's date. Then apply their changes to it, keeping their phrasing. Keep its headings as they are written: `bin/check` knows the file by "How I work", "The words", "When to stop" and "Recap". Leave the line "Setup: not done" as it is. Show the whole file in the chat and wait for a yes to those exact words. If they change something, show it again.
 
 Only after their yes, change that line to "Setup: done" with today's date, and delete the sentence under it that starts setup.
 
@@ -44,13 +44,14 @@ Run `bin/check` and read its lines. It must end "check passed". If it does not, 
 
 No more than ten lines. Each line is something they can say and what happens, using their own names for the words:
 
-- "design it" or "grill me", then an idea: you ask one question at a time and write down what gets settled.
-- "full stop" or "full send" on an agreed plan: you build it, a second agent checks it against the plan, and you stop beside the live setup or switch it in.
+- Just ask for what they want: you look, back up, make the change, see it working, clean up and tell them how to undo it.
+- "full send" or "full stop": you carry bigger work to switched in and checked, or leave it finished beside the live setup.
 - "it's broken", then what is wrong: you make it fail, find the cause, and only then fix it.
+- "grill me", then an idea: you ask one question at a time and write down what gets settled.
 - "I'm live" and "I'm off".
 - "new project", then what it is for: you set up a place for one kind of work, with its own decisions, and add it to T3.
 - "why did we do it this way?": you answer from the decision files and show the line.
-- "what did you change?": you answer from the history, with the undo.
+- "what did you change?": you answer from the list of changes, with the undo.
 - "cull": you show what is stale or said twice, and move what they agree to.
 
 Then say: ask me anything about how this works. I answer from these files and show the line. If it is not written down, I will say so and offer to add it.
@@ -67,4 +68,4 @@ Setup ends here. Offer the next step: making their stream its own project out of
 - the kit folder has a commit;
 - they were told the line in step 6 about asking.
 
-Report the way "How to report" now says.
+Recap the way "Recap" now says.

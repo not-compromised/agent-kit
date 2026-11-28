@@ -13,7 +13,7 @@ Instructions grow on their own and never shrink on their own. Culling is how thi
 - `rig.md`: every fact.
 - The longer notes a project file points to.
 
-Decisions are never culled. A decision stays until a new one replaces it (`decisions/README.md`). Plans and `changes.md` are history and stay.
+Decisions are never culled. A decision stays until a new one replaces it (`decisions/README.md`). `changes.md` is history and stays.
 
 ## Three questions for every line
 

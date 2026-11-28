@@ -36,9 +36,8 @@ Draft the project file in the chat and wait for a yes. Then make a folder called
 - a note called scenes: every scene and its sources, as found.
 - a note called output and sound: the output settings, and how each sound gets to the stream. The path through the PC stays in `rig.md` in the kit. Point to it and do not copy it.
 - a note called viewers: alerts, overlays and bots, the service each comes from, and where each is set up.
-- a note called wishlist: what annoys them, in their words, one line each. A line becomes a plan when they pick it.
+- a note called wishlist: what annoys them, in their words, one line each. A line becomes work when they pick it.
 - `decisions/`: one file for each choice they explained while you asked, such as why a bitrate or a filter is set the way it is.
-- `plans/`, empty.
 
 The notes go in a folder called notes. Every fact in one carries today's date, and what you could not read is "not checked".
 
@@ -48,4 +47,4 @@ Finish the way `skills/new-project/SKILL.md` says under "Make the place" and "Li
 
 Show them the project file and the wishlist. Tell them the stream has its own project in T3 now, and that work on it starts from a thread there.
 
-Offer the first thing on the wishlist, in a new thread. Tell them it uses a fair share of a day's allowance on a small plan, because a second agent reviews the work, so another day is fine.
+Offer the first thing on the wishlist, in a new thread in that project.

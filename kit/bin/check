@@ -33,7 +33,7 @@ is_pointer() {
   case "$1" in *'<'* | *'>'* | *'*'* | *'{'*) return 1 ;; esac
   case "$1" in
     rig.md | projects.md | changes.md | CLAUDE.md | START-HERE.md) return 0 ;;
-    skills/* | bin/* | decisions/* | plans/* | topics/* | archive/* | notes/*) return 0 ;;
+    skills/* | bin/* | decisions/* | topics/* | archive/* | notes/*) return 0 ;;
   esac
   return 1
 }
@@ -78,7 +78,7 @@ check_size() {
 
 missing_sections() {
   local heading
-  for heading in "How I check work" "The words" "When to stop and ask" "How to report"; do
+  for heading in "How I work" "The words" "When to stop" "Recap"; do
     tr -d '\r' < "$CORE" | grep -qx "## $heading" || printf ' "%s"' "$heading"
   done
 }
@@ -128,7 +128,7 @@ fi
 check_size "$KIT/CLAUDE.md" "$project_cap"
 
 for file in "$KIT"/CLAUDE.md "$KIT"/START-HERE.md "$KIT"/rig.md \
-  "$KIT"/projects.md "$KIT"/changes.md "$KIT"/decisions/README.md "$KIT"/plans/README.md \
+  "$KIT"/projects.md "$KIT"/changes.md "$KIT"/decisions/README.md \
   "$KIT"/skills/*/SKILL.md "$KIT"/topics/*.md; do
   [ -e "$file" ] && check_pointers "$file" "$KIT"
 done

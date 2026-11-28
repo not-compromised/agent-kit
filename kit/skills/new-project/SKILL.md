@@ -5,7 +5,7 @@ description: Use when the person asks for a new project, or when work turns out 
 
 # New project
 
-A project is one kind of work with its own folder, its own decisions and its own plans. The person asks for one and you set all of it up, in T3 too. T3 groups the threads. The project file is for something else: each line in it has to change what an agent does in that folder.
+A project is one kind of work with its own folder and its own decisions. The person asks for one and you set all of it up, in T3 too. T3 groups the threads. The project file is for something else: each line in it has to change what an agent does in that folder.
 
 For the stream itself, follow `skills/stream-project/SKILL.md`, which does the looking first.
 
@@ -15,7 +15,7 @@ One at a time, recommendation first. Look before asking. If the work already has
 
 1. **What is this, and who sees it?** Two sentences. Viewers, or only them?
 2. **Where does it live?** Its folder, and any app settings outside it that the work changes.
-3. **How do you check it?** What they open or do to see it working. Every plan's proof here is built from this.
+3. **How do you check it?** What they open or do to see it working. The proof of every change here is built from this.
 4. **What is different here?** A reason to stop that is not on the stop list in your instructions, or one that does not apply here.
 5. **What should an agent read first?** Only if there are longer notes worth pointing at.
 
@@ -30,7 +30,7 @@ It is a heading with the project's name, then the five answers in their words. L
 After their yes, in this order:
 
 1. **The folder.** If the work already lives in a folder, use it. Otherwise make one in their home folder, named for the project.
-2. **The files.** `CLAUDE.md` as agreed, and two folders, `decisions/` and `plans/`.
+2. **The files.** `CLAUDE.md` as agreed, and a folder called `decisions/`.
 3. **Its history.** If the folder is not a git repository, make it one.
 4. **T3.** Add the folder to T3 as a project yourself, with the tool `t3_project_create`: the folder as `workspaceRoot`, the project's name as `title`. Only if you have no such tool, ask the person to add the folder as a project.
 
