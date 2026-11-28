@@ -24,8 +24,8 @@ If you cannot start a second agent here, say so. The `Review:` line stays "open:
 
 Change nothing. Look at the work itself, not only at what you were told about it. Check three things:
 
-1. **It does what the plan says, and nothing else.** Each line of "What it will do" is there. Nothing from "What it leaves out" crept in. The proof written down matches what you see.
-2. **It breaks nothing else.** What else uses what changed: other scenes, other apps, the audio path, anything in the stop list in `core.md`? Does it go against a decision? Does the `Undo:` line work as written?
+1. **It does what the plan says, and nothing else.** Each line of "What it will do" is there. Nothing from "What it leaves out" crept in. Do the plan's check yourself wherever you can, and do not take the `Proof:` line's word for it: what is written there has to match what you see.
+2. **It breaks nothing else.** What else uses what changed: other scenes, other apps, the audio path, anything on the stop list in your instructions? Does it go against a decision? Does the `Undo:` line work as written?
 3. **It is no bigger than it needs to be.** Anything added that the plan did not need.
 
 Report findings first, the worst first. For each: what you saw, where, and what would go wrong for the person. Say which are real faults and which are preferences. If you found nothing, say what you checked.

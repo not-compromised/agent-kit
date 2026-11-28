@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -u
-. "$(dirname "${BASH_SOURCE[0]}")/common.sh"
-KIT="$(kit_root)" || { echo "CANNOT CHECK  the kit folder could not be found"; exit 2; }
+KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)" || { echo "CANNOT CHECK  the kit folder could not be found"; exit 2; }
 
 plan="${1:-}"
 if [ -z "$plan" ]; then

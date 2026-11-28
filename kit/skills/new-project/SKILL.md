@@ -18,17 +18,16 @@ One at a time, recommendation first. Look before asking: what is already in the 
 1. **What is this, and who sees it?** Two sentences. Viewers, or only them?
 2. **Where does it live?** This folder, and any app settings outside it that the work changes.
 3. **How do you check it?** What they open or do to see it working. Every plan's proof here is built from this.
-4. **What is different here?** A reason to stop that is not in `core.md`, or one that does not apply here.
+4. **What is different here?** A reason to stop that is not on the stop list in your instructions, or one that does not apply here.
 5. **What should an agent read first?** Only if there are longer notes worth pointing at.
 
 ## Write the files
 
-If the folder already has an `AGENTS.md` or a `CLAUDE.md`, never overwrite it. Read it, tell the person what it says, and agree with them what stays.
+If the folder already has a `CLAUDE.md` or an `AGENTS.md`, never overwrite it. Read it, tell the person what it says, and agree with them what stays.
 
 Draft the project file in the chat first and wait for a yes. Then, in the project folder:
 
-- `AGENTS.md`: a heading with the project's name, then the five answers in their words. Leave out status, history, anything `core.md` already says, and anything an agent can find by looking. Longer notes go in a folder called notes, with one "before this, read that" line pointing at each.
-- `CLAUDE.md`: one line, `@AGENTS.md`, so both kinds of agent load the same file.
+- `CLAUDE.md`: a heading with the project's name, then the five answers in their words. Leave out status, history, anything your instructions already say, and anything an agent can find by looking. Longer notes go in a folder called notes, with one "before this, read that" line pointing at each.
 - two folders, `decisions/` and `plans/`.
 
 If the folder is not a git repository, make it one now.

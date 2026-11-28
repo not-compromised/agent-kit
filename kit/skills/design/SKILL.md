@@ -1,6 +1,6 @@
 ---
 name: design
-description: Use when the person says design it, or when a piece of work has decisions nobody has made yet.
+description: Use when the person says design it or grill me, or when a piece of work has decisions nobody has made yet.
 ---
 
 # Design
@@ -10,12 +10,13 @@ Design changes nothing. It ends with decisions written down and an offer to writ
 ## Before the first question
 
 - Find out where the work belongs. If it fits a project in `projects.md`, work in that folder. If it fits none and is more than a one-off, the first step of its plan is `skills/new-project/SKILL.md`. Otherwise it belongs to the kit folder.
-- Read that project's `AGENTS.md` and the decisions that cover what the idea touches. A question a decision already answers is not asked again.
+- Read that project's `CLAUDE.md` and the decisions that cover what the idea touches. A question a decision already answers is not asked again.
 - Look at how things are now: the app, its settings, `rig.md`. Facts you can find are never questions.
 
 ## Asking
 
-- Open by saying how many real decisions you see, and that you will ask about ten questions at most.
+- Start from what they have already said. Open by saying how many real decisions you see, and that you will ask about ten questions at most.
+- Ask only about what they would notice or care about, and anything on the stop list. Decide the rest yourself, such as names, layout and which setting does it, and list each pick with the option you did not take.
 - One question a message. Give your recommendation with it and why, then wait.
 - Ask the question whose answer changes the most of what is left.
 - When there is a real fork, give two clearly different options and say a mix is allowed.

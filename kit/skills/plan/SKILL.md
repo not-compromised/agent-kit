@@ -13,7 +13,7 @@ Copy `plans/TEMPLATE.md` from the kit into the `plans/` folder of the project th
 
 - **What it will do.** What they will see or get when it is done. Not how.
 - **What it leaves out.** What someone might expect that this does not do.
-- **How we will know it worked.** What they will open or do to see it working, the way "How I check work" in `core.md` says. One or two checks they could do themselves. This is the proof the build has to produce.
+- **How we will know it worked.** What they will open or do to see it working, the way "How I check work" in your instructions says. One or two checks they could do themselves. This is the proof the build has to produce.
 - **Steps.** In order. Say which step makes the backup, and which step is the first that touches anything live.
 
 Keep it under a page. A plan that needs more is two plans.

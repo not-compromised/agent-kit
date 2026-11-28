@@ -9,7 +9,7 @@ Instructions grow on their own and never shrink on their own. Culling is how thi
 
 ## What gets culled
 
-- `core.md`, and each project's `AGENTS.md`: every line.
+- `~/.claude/CLAUDE.md`, the file loaded into every thread, and each project's `CLAUDE.md`: every line.
 - `rig.md`: every fact.
 - The longer notes a project file points to.
 
@@ -29,7 +29,7 @@ Show the list: each line, which question it failed, and what you would do with i
 
 ## Moving
 
-Put each cut line into a file at the same path under `archive/` in the kit, under a first line saying the date and the file it came from. If `core.md` changed, run `bin/install` again so threads load the new words. Then run `bin/check` and commit.
+Put each cut line into a file at the same path under `archive/` in the kit, under a first line saying the date and the file it came from. Before changing the file loaded into every thread, copy the whole of it into `archive/` under today's date. Then run `bin/check` and commit.
 
 ## Before writing anything new
 

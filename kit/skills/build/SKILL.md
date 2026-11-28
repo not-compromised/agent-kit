@@ -9,9 +9,9 @@ Build only an agreed plan: its `Agreed:` line holds the person's words. If it do
 
 ## Before changing anything
 
-- Read the project's `AGENTS.md` and the decisions that cover what you will touch. For the PC itself, read `rig.md`.
+- Read the project's `CLAUDE.md` and the decisions that cover what you will touch. For the PC itself, read `rig.md`.
 - If the kit's `LIVE` file exists, they are live. Build nothing: stop and say so. Designing and planning can go on.
-- Make the backup the plan names, and check you can read it back. A copy you have not opened is not a backup.
+- Make the backup the plan names, in the kit's `backups/` folder, and check you can read it back. A copy you have not opened is not a backup.
 
 ## Build beside what is live
 
@@ -23,16 +23,18 @@ If the work turns out to need something the plan does not say, stop building. Ch
 
 ## Prove it
 
-Do what "How we will know it worked" in the plan says, on the real thing, and look at the result. Then fill in two lines of the plan's record:
+Do what "How we will know it worked" in the plan says, on the real thing, and look at the result. Take a screenshot when it is something the person would look at. Then fill in two lines of the plan's record:
 
 - `Proof:` what you did and what you saw. If part of it cannot be seen without switching it in, say which part.
 - `Undo:` exactly how to put it back, and where the backup is.
 
-Commit the project folder. A change to the PC outside a project folder also gets its line in the kit's `changes.md`.
+Commit the project folder. Look at what the commit holds first: no backup goes in, and no copy of an app's settings, which can hold a stream key. A change to the PC outside a project folder also gets its line in the kit's `changes.md`.
 
 ## Review
 
 Ask for the review (`skills/review/SKILL.md`) and write its result on the `Review:` line.
+
+Then run `bin/gate` from the kit on the plan file. If it refuses, fix what it names before you say the work is built.
 
 **Full stop ends here.** Tell them what is built, where it sits, and that it is not switched in.
 
@@ -40,9 +42,9 @@ Ask for the review (`skills/review/SKILL.md`) and write its result on the `Revie
 
 Only on full send.
 
-1. Run `bin/gate` from the kit on the plan file. If it refuses, fix what it names. Never switch anything in around it.
+1. Run `bin/gate` again. If it refuses, fix what it names. Never switch anything in around it.
 2. Switch the work in.
 3. Do the plan's checks again, on the live setup this time. If one fails, put it back with the `Undo:` steps first, then say what happened.
 4. Write the date on the `Sent:` line and commit.
 
-Report the way `core.md` says: what now works, the proof, the undo, and anything left for them.
+Report the way "How to report" in your instructions says: what now works, the proof, the undo, and anything left for them.
