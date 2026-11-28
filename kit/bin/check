@@ -76,6 +76,13 @@ check_size() {
   fi
 }
 
+missing_sections() {
+  local heading
+  for heading in "How I check work" "The words" "When to stop and ask" "How to report"; do
+    tr -d '\r' < "$CORE" | grep -qx "## $heading" || printf ' "%s"' "$heading"
+  done
+}
+
 core_cap="$(limit core_words)" || cannot "bin/limits has no number for core_words"
 project_cap="$(limit project_words)" || cannot "bin/limits has no number for project_words"
 
@@ -104,8 +111,8 @@ if [ ! -e "$CORE" ]; then
   fi
 elif [ ! -f "$CORE" ] || [ ! -r "$CORE" ]; then
   cannot "$CORE cannot be read"
-elif ! grep -q '^## The words' "$CORE"; then
-  fail "$CORE has no section called \"The words\", so it is not the kit's file."
+elif [ -n "$(missing_sections)" ]; then
+  fail "$CORE is not the kit's file: it has no section called$(missing_sections)."
 else
   ok "$CORE is in place"
   if [ -e "$KIT/core.md" ]; then

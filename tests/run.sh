@@ -100,7 +100,22 @@ expect "check fails when the file every thread loads is gone" 1 "no thread is to
 ready_kit foreigncore
 printf '# My notes\n\nAlways answer in French.\n' > "$CORE"
 run bash "$KIT/bin/check"
-expect "check fails when that file is not the kit's" 1 'no section called "The words"'
+expect "check fails when that file is not the kit's" 1 'it has no section called "How I check work" "The words"'
+
+ready_kit lookalike
+printf 'Setup: done later\n\n## The words I avoid\n' > "$CORE"
+run bash "$KIT/bin/check"
+expect "check fails a file whose headings only start like the kit's" 1 'it has no section called "How I check work" "The words"'
+
+ready_kit lostsection
+sed -i 's/^## How to report$/## Reports/' "$CORE"
+run bash "$KIT/bin/check"
+expect "check names the one section a core file has lost" 1 'it has no section called "How to report".'
+
+ready_kit crlf
+sed -i 's/$/\r/' "$CORE"
+run bash "$KIT/bin/check"
+expect "check passes a core file saved with Windows line endings" 0 "check passed"
 
 ready_kit elsewhere
 mv "$KIT" "$HOME/my-kit"

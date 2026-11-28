@@ -7,6 +7,8 @@ description: Use when the person says something is broken, wrong or worse than i
 
 Find the cause before changing anything. A fix made on a guess hides the fault and leaves a second problem beside it.
 
+If the kit's `LIVE` file exists, they are live. Look, but run no test that changes anything, and change nothing. Give them the quickest safe way round the fault that they can do by hand, and fix it afterwards.
+
 ## See it fail
 
 Make the fault happen yourself, or have the person show you, and write down what you did and what you saw. If it will not happen for you, say so, and ask when it last happened and what was running. Do not change a setting to see whether that helps.
@@ -20,12 +22,10 @@ Make the fault happen yourself, or have the person show you, and write down what
 
 ## Fix it
 
-Tell the person the cause and what you would change. Then:
+Tell the person the cause and what you would change, and wait for their word. Then:
 
-- if one step undoes it, it is a small change: back up, change it, make the fault happen the same way again and watch it not happen;
+- if it meets the whole of the small-change rule in your instructions (they asked for it, one step undoes it, nothing on the stop list), back up, change it, make the fault happen the same way again and watch it not happen;
 - otherwise it is planned work: write the plan (`skills/plan/SKILL.md`), and its "How we will know it worked" is the same steps that made it fail.
-
-If they are live, change nothing. Give them the quickest safe way round it that they can do by hand, and fix it afterwards.
 
 ## Write it down
 

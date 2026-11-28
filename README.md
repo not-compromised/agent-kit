@@ -11,11 +11,14 @@ Give your agent the link to this repository and say: install this. The rest of t
 Change nothing on the PC beyond these steps.
 
 1. Check that Git is installed with `git --version`. On Windows it has to be Git for Windows, which also brings the bash the kit's two scripts run in. If it is missing, tell the person and ask before installing anything.
-2. The kit lives in a folder called `kit` in the person's home folder, written `~/kit` in every file. On Windows that is `C:\Users\<name>\kit`. If that folder already exists, stop and tell the person. Never overwrite it. Otherwise clone this repository into a scratch folder and copy its `kit` folder there.
-3. Move `~/kit/core.md` to `~/.claude/CLAUDE.md`. Claude Code loads that file into every thread, and from now on it is edited there directly. If there is no `.claude` folder in the home folder, Claude Code has not been run for this user: stop and say so.
-4. If `~/.claude/CLAUDE.md` already exists and is not empty, do not replace it. Read it. If it holds a password, a key or a token, do not show it or copy it: tell the person it is there and ask them to take it out. Otherwise tell them what it says and ask what to keep. With their yes, move the old file into `~/kit/archive/replaced/`, which the kit's history leaves out, put the kit's file in its place, and add the lines they want kept under a heading of their own at the end.
+2. Look before you change anything. The kit lives in a folder called `kit` in the person's home folder, written `~/kit` in every file. On Windows that is `C:\Users\<name>\kit`.
+   - If `~/kit` already exists, stop and tell the person. Never overwrite it.
+   - If there is no `.claude` folder in the home folder, Claude Code has not been run for this user. Stop and say so.
+   - If `~/.claude/CLAUDE.md` exists and is not empty, read it. If it holds a password, a key or a token, do not show it or copy it: tell the person it is there and ask them to take it out. Otherwise tell them what it says and ask what to keep. Go on only with their yes.
+3. Clone this repository into a scratch folder and copy its `kit` folder to `~/kit`.
+4. If there was an old `~/.claude/CLAUDE.md`, move it into `~/kit/archive/replaced/`, which the kit's history leaves out. Then move `~/kit/core.md` to `~/.claude/CLAUDE.md`, and add the lines the person wanted kept under a heading of their own at the end. Claude Code loads that file into every thread, and from now on it is edited there directly.
 5. In `~/kit`, run `git init` and commit everything. This is the person's own history. Do not connect it to this repository. If Git does not know who they are, ask what name and email to use and set them for this folder only.
-6. Run `bash ~/kit/bin/check`. Every line must start with `ok` except one, which says setup has not been run. Anything else: fix what it names, or tell the person what it says.
+6. Run `bash ~/kit/bin/check`, with the bash that came with Git for Windows. A `bash` that opens WSL is the wrong one. Every line must start with `ok` except one, which says setup has not been run. Anything else: fix what it names, or tell the person what it says.
 7. Delete the scratch folder. Then tell the person: add the folder `kit` in your home folder to T3 as a project, open a new thread in it, and say "set up".
 
 It has to be a new thread. A thread is given `~/.claude/CLAUDE.md` only when it starts, so this one never had it.

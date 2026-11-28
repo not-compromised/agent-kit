@@ -25,7 +25,7 @@ If the work turns out to need something the plan does not say, stop building. Ch
 
 Do what "How we will know it worked" in the plan says, on the real thing, and look at the result. Take a screenshot when it is something the person would look at. Then fill in two lines of the plan's record:
 
-- `Proof:` what you did and what you saw. If part of it cannot be seen without switching it in, say which part.
+- `Proof:` what you did and what you saw. If part of it cannot be seen without switching it in, say which part. If none of it can, leave the line at "(not yet)" and ask the person: the gate refuses, and switching something in to find out whether it works is their decision. With their yes, write their words on the line, and do the check the moment it is switched in.
 - `Undo:` exactly how to put it back, and where the backup is.
 
 Commit the project folder. Look at what the commit holds first: no backup goes in, and no copy of an app's settings, which can hold a stream key. A change to the PC outside a project folder also gets its line in the kit's `changes.md`.
