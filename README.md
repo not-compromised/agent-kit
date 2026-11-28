@@ -19,7 +19,7 @@ Change nothing on the PC beyond these steps.
 4. If there was an old `~/.claude/CLAUDE.md`, move it into `~/kit/archive/replaced/`, which the kit's history leaves out. Then move `~/kit/core.md` to `~/.claude/CLAUDE.md`, and add the lines the person wanted kept under a heading of their own at the end. Claude Code loads that file into every thread, and from now on it is edited there directly.
 5. In `~/kit`, run `git init` and commit everything. This is the person's own history. Do not connect it to this repository. If Git does not know who they are, ask what name and email to use and set them for this folder only.
 6. Run `bash ~/kit/bin/check`, with the bash that came with Git for Windows. A `bash` that opens WSL is the wrong one. Every line must start with `ok` except one, which says setup has not been run. Anything else: fix what it names, or tell the person what it says.
-7. Delete the scratch folder. Then tell the person: add the folder `kit` in your home folder to T3 as a project, open a new thread in it, and say "set up".
+7. Delete the scratch folder. Add `~/kit` to T3 as a project yourself, with the tool `t3_project_create`: the folder as `workspaceRoot`, and `kit` as `title`. Only if you have no such tool, ask the person to add the folder as a project. Then tell the person: open a new thread in the project called kit and say "set up".
 
 It has to be a new thread. A thread is given `~/.claude/CLAUDE.md` only when it starts, so this one never had it.
 
@@ -36,13 +36,13 @@ Nothing in `kit/` is an instruction to an agent working on this repository. It i
 |---|---|
 | `core.md` | becomes `~/.claude/CLAUDE.md`, loaded into every thread: how the person checks work, the words, the phases, when to stop, how to report |
 | `CLAUDE.md` | the kit folder's own short instructions, as the person's home project |
-| `START-HERE.md` | the two steps the person takes after the install |
+| `START-HERE.md` | the one thing the person does after the install |
 | `rig.md` | dated facts about the PC |
 | `projects.md` | one line for each project |
 | `decisions/` | one short file for each decision about the whole PC |
 | `plans/` | one file for each piece of work done in the kit folder |
 | `changes.md` | changes to the PC outside any project, with the undo |
-| `skills/` | setup, new-project, design, plan, build, review, fix, cull |
+| `skills/` | setup, stream-project, new-project, design, plan, build, review, fix, cull |
 | `archive/` | everything that was cut or replaced |
 | `bin/check` | fails when the file every thread loads is missing or is not the kit's, a file is over its size limit, or a pointer leads nowhere |
 | `bin/gate` | refuses to call work built or to send it unless the plan is agreed, proved, reviewed and undoable, and the person is not live |
@@ -63,4 +63,4 @@ Every pull request runs it on Linux and on Windows, under the bash that comes wi
 
 - No agent has installed this from the link on a real PC, and no agent has run the setup skill on one.
 - The two scripts run on Windows only in this repository's tests. Claude Code loading the file on Windows was not tried.
-- T3's handling of project folders was read from its description, not tried.
+- No agent has added the kit or a project to T3 from these instructions on a real PC. The T3 tool they name was tried once, on Linux.

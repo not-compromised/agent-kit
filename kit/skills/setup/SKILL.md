@@ -48,16 +48,16 @@ No more than ten lines. Each line is something they can say and what happens, us
 - "full stop" or "full send" on an agreed plan: you build it, a second agent checks it against the plan, and you stop beside the live setup or switch it in.
 - "it's broken", then what is wrong: you make it fail, find the cause, and only then fix it.
 - "I'm live" and "I'm off".
-- "new project": a place for one kind of work, with its own decisions.
+- "new project", then what it is for: you set up a place for one kind of work, with its own decisions, and add it to T3.
 - "why did we do it this way?": you answer from the decision files and show the line.
 - "what did you change?": you answer from the history, with the undo.
 - "cull": you show what is stale or said twice, and move what they agree to.
 
 Then say: ask me anything about how this works. I answer from these files and show the line. If it is not written down, I will say so and offer to add it.
 
-## 7. One real thing, in a new thread
+## 7. The stream project
 
-Setup ends here. Offer the next step and let them choose when: one small thing about their setup that annoys them, taken through design, plan, build, review and send in a new thread, with each phase named as you enter it. Tell them it uses a fair share of a day's allowance on a small plan, because a second agent reviews the work, so another day is fine.
+Setup ends here. Offer the next step: making their stream its own project out of what you just found, the way `skills/stream-project/SKILL.md` says. It changes nothing in any app, so it can go on in this thread. If they would rather stop, stop, and say the offer stands.
 
 ## Done when
 
