@@ -19,7 +19,7 @@ Any change, start to finish: look, back up, make it, prove it, clean up, recap.
 1. **The smallest change that works.** Something else you notice goes in the recap, not in this change.
 2. **Take away before you add.** Prefer the fix that removes a filter, a source or a setting over one that adds another on top.
 3. **Fix the cause.** Follow the fault back to the first place it goes wrong. A second setting that hides the first is not a fix.
-4. **Build beside what is live** wherever the app allows it: a duplicated scene collection, a saved profile, a new file beside the old one. The live setup stays as it was until it is switched in.
+4. **Build beside what is live** wherever the app allows it: a duplicated scene collection, a saved profile, a new file beside the old one. The live setup stays as it was until it is switched in. Where there is no way to build beside it, making the change is switching it in, and the rules under "Switch it in" apply before you make it.
 5. **One thing at a time.** Change one thing, look, then the next.
 6. **Decide.** Pick names, layout and which setting does it yourself, and list each pick with the option you did not take in the recap. Stop only for the stop list.
 
@@ -32,26 +32,31 @@ Any change, start to finish: look, back up, make it, prove it, clean up, recap.
 
 ## Prove it
 
-Do what the person would do to see it working, on the real thing, and look at the result. Take a screenshot when it is something they would look at. Claim only what you saw, and name what you could not check. A change you cannot see working is not ready: say so and ask.
+Do what the person would do to see it working, and look at the result. Prove it on the copy beside the live setup when there is one. Take a screenshot when it is something they would look at. Claim only what you saw, and name what you could not check. When it can only be seen working once it is switched in, say so: on full stop that part waits for them, and on full send the check right after switching in is the proof. A change you cannot see working at all is not ready: say so and ask.
 
-## Review
+## Write the undo down
 
-When the change reaches what viewers see or hear, or one step does not undo it, have a second agent check it the way `skills/review/SKILL.md` says. A small change that one step undoes gets none, and the recap says so.
-
-## Switch it in
-
-On full stop, leave it finished beside the live setup and tell them how it gets switched in.
-
-On full send, or for a small change with neither word: look for the `LIVE` file again, switch it in, and do the same check again on the live setup. If it fails, put it back with the undo first, then say what happened.
-
-## Write it down
+Before any review and before anything is switched in:
 
 - A change to the PC or to an app's settings gets its line in the kit's `changes.md`: the date, what changed, the backup, how to undo it.
 - Commit the project folder. Look at what the commit holds first: no backup goes in, and no copy of an app's settings.
-- A fact you found goes in `rig.md` or the project's notes, with the date. A choice someone would make again differently gets a decision (`decisions/README.md`).
+
+## Review
+
+Work bigger than a change that one step undoes gets one review by a second agent, the way `skills/review/SKILL.md` says, before it is called finished or switched in. A change that one step undoes gets none, and the recap says so.
+
+If no second agent can start, or a finding is still disputed, stop and ask the person before anything is switched in.
+
+## Switch it in
+
+On full stop, leave it finished beside the live setup and tell them how it gets switched in. If it could not be built beside the live setup, stop before making it and say that making it is the switch-in.
+
+On full send, or with neither word for a change that one step undoes: look for the `LIVE` file again, switch it in, and do the same check again on the live setup. If it fails, put it back with the undo first, then say what happened.
 
 ## Clean up
 
-When it is done and seen working, remove what you made along the way: test recordings, scratch files, trial copies of scenes or profiles that are not the finished one. Keep the backup the undo names. Say what you removed, what is still there and why.
+When it is done and seen working, remove what you made along the way in this task: test recordings, scratch files, trial copies of scenes or profiles that are not the finished one. Those are yours to remove without asking. Anything that was there before you started stays. Keep the backup the undo names. Say what you removed, what is still there and why.
+
+A fact you found goes in `rig.md` or the project's notes, with the date. A choice someone would make again differently gets a decision (`decisions/README.md`).
 
 Then recap the way "Recap" in your instructions says.

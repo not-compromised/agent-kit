@@ -28,7 +28,7 @@ What I asked for is approved. Stop and ask only for:
 - stream keys, logins or passwords;
 - anything my viewers would see or hear that I did not ask for;
 - spending money, or a new paid service;
-- deleting recordings, clips or saves, or anything that has no backup;
+- deleting recordings, clips or saves you did not make in this task, or anything that has no backup;
 - an update, a driver change or a restart on a day I stream;
 - a game with anti-cheat: never inject into, modify or automate one;
 - dropping something I asked for.

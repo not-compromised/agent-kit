@@ -7,7 +7,7 @@ description: Use when a change needs a second look before it is switched in, or 
 
 A second agent checks the work against what was asked. It gets the ask, the decisions and the change. It does not get the builder's reasoning, so it cannot be talked into it.
 
-What the change can break decides whether it runs, not how big it is: a change that reaches what viewers see or hear, or that one step does not undo, gets one review. A small change that one step undoes gets none.
+Work bigger than a change that one step undoes gets one review. A change that one step undoes gets none.
 
 ## If you built the work
 
@@ -15,13 +15,14 @@ Start a fresh agent and give it only:
 
 - what the person asked for, in their words;
 - the decision files that cover what changed;
-- the change itself: what the history shows for the project folder, and for anything outside it, the before and after;
+- the change itself: the commit in the project folder, and for anything outside it, the before and after;
+- the undo, as written in the kit's `changes.md`;
 - how you checked it, as steps it can repeat;
 - this file, and the instruction to follow "If you are the reviewer".
 
 Do not explain or defend the work in the request.
 
-If you cannot start a second agent here, say so in the recap, and the person decides.
+If you cannot start a second agent here, stop and tell the person before anything is switched in. They decide.
 
 ## If you are the reviewer
 
