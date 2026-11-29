@@ -26,7 +26,7 @@ It has to be a new thread. A thread is given `~/.claude/CLAUDE.md` only when it 
 
 ## More than one PC
 
-When the person runs Claude Code on a second PC, put their kit on GitHub as a private repository and give the first PC's `~/kit` that remote. On the second PC, clone it into `~/kit`, run `git config core.hooksPath bin/hooks` and `bash ~/kit/bin/sync`, turn the memory off as in step 5, and add it to T3 as a project. Agents save with `bin/commit`, which brings in the other PC's commits and sends its own, and every pull updates the file threads load.
+When the person runs Claude Code on a second PC, put their kit on GitHub as a private repository and give the first PC's `~/kit` that remote. On the second PC, clone it into `~/kit`, run `git config core.hooksPath bin/hooks` and `bash ~/kit/bin/sync`, turn the memory off as in step 5, and add it to T3 as a project. Agents save with `bin/commit`, which brings in the other PC's commits and sends its own, and every commit, and every pull that brings commits, updates the file threads load with the committed `core.md`.
 
 ## What is in here
 
@@ -50,7 +50,7 @@ Nothing in `kit/` is an instruction to an agent working on this repository. It i
 | `archive/` | everything that was cut or replaced |
 | `bin/check` | fails when the file every thread loads is missing, differs from `core.md` or is not the kit's, the hooks are off, a script is not in the history, Claude Code's own memory is on, a file is over its size limit, or a pointer leads nowhere |
 | `bin/commit` | saves only the files a thread names, so threads working at once never save each other's half-done work, then sends them to GitHub when there is a remote |
-| `bin/sync`, `bin/hooks/` | copy `core.md` to `~/.claude/CLAUDE.md` after every commit and pull, keeping a hand-edited copy in `archive/replaced/` first |
+| `bin/sync`, `bin/hooks/` | copy the committed `core.md` to `~/.claude/CLAUDE.md` after every commit and every pull that brings commits, keeping a hand-edited copy in `archive/replaced/` first |
 
 ## Testing
 
@@ -61,6 +61,7 @@ Every pull request runs it on Linux and on Windows, under the bash that comes wi
 ## What the checks cannot do
 
 - `bin/check` proves the file is in place and is the kit's. Only a thread that shows "The words" in its own instructions proves Claude Code loads it, which is the first thing setup looks for.
+- A rebase that stops on a conflict and is then aborted can leave `~/.claude/CLAUDE.md` holding the other PC's rules until the next commit or pull. `bin/check` reports it, and `bin/sync` puts it right.
 - Nothing stops an agent that ignores the file. Seeing work working before handing it over, backing up first and holding still while the person is live are instructions, and no script enforces them.
 
 ## What has not been tried

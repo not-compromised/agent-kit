@@ -7,7 +7,7 @@ description: Use when the person says set up, or when the file loaded into every
 
 You are setting this system up for the person in front of you, and teaching them to use it by asking you. They have not read these files and should never need to. When you finish they know a handful of things they can say, and that you are the manual.
 
-The file every thread loads is `~/.claude/CLAUDE.md`, a copy of the kit's `core.md`. Setup edits `core.md` and `bin/sync` makes the copy. Until step 7, change nothing else on the PC outside the kit folder, except the memory setting in step 2. If they are live, or go live partway, stop and pick up afterwards from the first gap.
+The file every thread loads is `~/.claude/CLAUDE.md`, a copy of the kit's `core.md`. Setup edits `core.md`, and committing it makes the copy. Until step 7, change nothing else on the PC outside the kit folder, except the memory setting in step 2. If they are live, or go live partway, stop and pick up afterwards from the first gap.
 
 ## 1. See where things stand
 
@@ -43,7 +43,7 @@ One question a message, with the question tool, your recommendation first, then 
 
 Copy the kit's `core.md` into its `archive/` folder under today's date. Then apply their changes to `core.md`, keeping their phrasing. Keep its headings as they are written: `bin/check` knows the file by "How I work", "The words", "When to stop" and "Recap". Leave the line "Setup: not done" as it is. Show the whole file in the chat and wait for a yes to those exact words. If they change something, show it again.
 
-Only after their yes, change that line to "Setup: done" with today's date, and delete the sentence under it that starts setup. Then run `bin/sync`, which copies `core.md` to `~/.claude/CLAUDE.md`.
+Only after their yes, change that line to "Setup: done" with today's date, and delete the sentence under it that starts setup. Then commit it with `bin/commit`, which copies it to `~/.claude/CLAUDE.md`.
 
 ## 5. Check it
 

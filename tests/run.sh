@@ -89,7 +89,7 @@ expect "check passes once sync has put it back" 0 "check passed"
 ready_kit drift
 printf '\nAn edit made by hand.\n' >> "$CORE"
 run bash "$KIT/bin/check"
-expect "check fails when the loaded file has drifted from core.md" 1 "is not the same as core.md"
+expect "check fails when the loaded file has drifted from core.md" 1 "is not the same as the committed core.md"
 run bash "$KIT/bin/sync"
 expect "sync replaces a drifted file and says where the old one went" 0 "archive/replaced/"
 holds "the drifted file is kept, not lost" grep -rqF "An edit made by hand." "$KIT/archive/replaced"
@@ -191,6 +191,52 @@ expect "commit refuses a file the history leaves out" 2 "left out of the history
 run bash bin/commit "no files"
 expect "commit refuses without files" 2 "usage"
 cd "$REPO"
+
+ready_kit midmerge
+cd "$KIT"
+BRANCH="$(git symbolic-ref --short HEAD)"
+git checkout -q -b other
+printf 'theirs\n' > notes.txt && git add notes.txt && git commit -qm theirs > /dev/null 2>&1
+git checkout -q "$BRANCH"
+printf 'ours\n' > notes.txt && git add notes.txt && git commit -qm ours > /dev/null 2>&1
+git merge -q other > /dev/null 2>&1
+printf 'resolved by hand\n' > notes.txt && git add notes.txt
+printf '# During a merge\n' > changes/2026-01-03-during.md
+run bash bin/commit "during" changes/2026-01-03-during.md
+expect "commit refuses while another thread is in the middle of a merge" 2 "middle of a merge"
+holds "the other thread's merge is still going" git rev-parse -q --verify MERGE_HEAD
+holds "and its hand resolution is still staged" test "$(git show :notes.txt)" = "resolved by hand"
+cd "$REPO"
+
+ready_kit stagedsame
+cd "$KIT"
+printf '\nA staged line.\n' >> rig.md && git add rig.md && git show :rig.md > "$WORK/staged-rig"
+git show HEAD:rig.md > rig.md
+printf '# Mine\n' > changes/2026-01-04-mine.md
+run bash bin/commit "mine" rig.md changes/2026-01-04-mine.md
+expect "commit saves when one named file has nothing new" 0 "SAVED"
+holds "a named file it did not save keeps what another thread staged" cmp -s "$WORK/staged-rig" <(git show :rig.md)
+cd "$REPO"
+
+ready_kit draft
+printf '\nA draft nobody approved.\n' >> "$MASTER"
+printf '# Something else\n' > "$KIT/changes/2026-01-05-else.md"
+run bash -c 'cd "$1" && bash bin/commit "else" changes/2026-01-05-else.md' _ "$KIT"
+holds "an unrelated commit does not publish an uncommitted draft of core.md" bash -c '! grep -qF "A draft nobody approved." "$1"' _ "$CORE"
+run bash "$KIT/bin/check"
+expect "check fails while core.md has changes not committed" 1 "not committed"
+
+ready_kit twohandedits
+printf '\nFirst hand edit.\n' >> "$CORE"
+bash "$KIT/bin/sync" > /dev/null
+printf '\nSecond hand edit.\n' >> "$CORE"
+bash "$KIT/bin/sync" > /dev/null
+holds "two hand edits replaced in the same second both stay in the archive" test "$(grep -rlF "hand edit." "$KIT/archive/replaced" | wc -l)" = 2
+
+ready_kit nohookfiles
+mv "$KIT/bin/hooks" "$WORK/nohookfiles-hooks"
+run bash "$KIT/bin/check"
+expect "check fails when the hook files are gone though the setting is on" 1 "hooks are off"
 
 ready_kit twopcs
 git init -q --bare "$WORK/twopcs/github.git"

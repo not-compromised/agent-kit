@@ -18,6 +18,15 @@ if [ -z "$msg" ] || [ "$#" -eq 0 ]; then
   exit 2
 fi
 top="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "NOT SAVED  this folder has no history (it is not a git repository)"; exit 2; }
+gitdir="$(git rev-parse --git-dir)"
+busy() {
+  [ -e "$gitdir/MERGE_HEAD" ] || [ -e "$gitdir/CHERRY_PICK_HEAD" ] || [ -e "$gitdir/REVERT_HEAD" ] ||
+    [ -d "$gitdir/rebase-merge" ] || [ -d "$gitdir/rebase-apply" ]
+}
+if busy; then
+  echo "NOT SAVED  another thread is in the middle of a merge or rebase in this folder. Try again when it has finished."
+  exit 2
+fi
 for path in "$@"; do
   if git check-ignore -q -- "$path"; then
     echo "NOT SAVED  $path is left out of the history on purpose (.gitignore); a backup or an app's settings never goes in"
@@ -52,8 +61,14 @@ for _ in 1 2 3; do
 done
 [ -n "$saved" ] || { echo "NOT SAVED  other threads kept saving at the same moment; try again"; exit 2; }
 
-# The shared index learns only about these files, so `git status` shows them as saved.
-git reset -q "$saved" -- "$@" 2>/dev/null
+# The shared index learns only about the files this commit changed, so `git status` shows them as
+# saved. A named file the commit left alone keeps whatever another thread staged for it.
+if [ -n "$base" ]; then
+  mapfile -d '' changed < <(git diff --name-only -z "$base" "$saved" -- "$@")
+else
+  mapfile -d '' changed < <(git diff-tree --root --no-commit-id --name-only -r -z "$saved")
+fi
+[ "${#changed[@]}" -gt 0 ] && git reset -q "$saved" -- "${changed[@]}" 2>/dev/null
 # A commit made this way runs no hooks, so do what the post-commit hook would.
 [ -x "$top/bin/sync" ] && [ "$(git config core.hooksPath)" = "bin/hooks" ] && bash "$top/bin/sync" --quiet
 short="$(git rev-parse --short "$saved")"
@@ -69,8 +84,14 @@ if ! git fetch -q origin 2>/dev/null; then
 fi
 if git rev-parse -q --verify "origin/$branch" >/dev/null && ! git merge-base --is-ancestor "origin/$branch" HEAD; then
   # The other PC saved something first. Bring it in; this works with other threads' files open.
+  if busy; then
+    echo "SAVED HERE, NOT SENT  $short: another thread started a merge or rebase here. The next commit sends it."
+    exit 1
+  fi
+  theirs="$(git rev-parse "origin/$branch")"
   if ! git merge -q --no-edit "origin/$branch" >/dev/null 2>&1; then
-    git merge --abort >/dev/null 2>&1
+    # Abort only the merge this script started, never another thread's.
+    [ "$(git rev-parse -q --verify MERGE_HEAD)" = "$theirs" ] && git merge --abort >/dev/null 2>&1
     echo "SAVED HERE, NOT SENT  $short: the other PC's changes could not be brought in while files here are half done. Run this again when the other threads have saved."
     exit 1
   fi
