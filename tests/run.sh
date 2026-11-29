@@ -276,8 +276,12 @@ cd "$REPO"
 
 ready_kit hooknotrun
 chmod -x "$KIT/bin/hooks/post-commit"
-run bash "$KIT/bin/check"
-expect "check fails when a hook cannot run" 1 "hooks are off"
+if [ -x "$KIT/bin/hooks/post-commit" ]; then
+  printf 'skip  check fails when a hook cannot run: on this system a #! file always runs\n'
+else
+  run bash "$KIT/bin/check"
+  expect "check fails when a hook cannot run" 1 "hooks are off"
+fi
 
 ready_kit twopcs
 git init -q --bare "$WORK/twopcs/github.git"
