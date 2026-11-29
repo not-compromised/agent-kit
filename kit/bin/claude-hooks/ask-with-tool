@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Claude Code "Stop" hook. A reply whose last line is a question in plain text goes back to the
+# agent once, to be asked with the question tool instead: T3 shows such a thread as done, not as
+# waiting, so the person never sees the question.
+# ~/.claude/settings.json runs it (skills/setup/SKILL.md says how); bin/check says when it is missing.
+# Reads the hook's JSON on stdin. Prints a block decision, or nothing.
+set -u
+input="$(tr -d '\r\n')"
+# Sent back once already this turn: let it end, so a reply can never loop.
+printf '%s' "$input" | grep -Eq '"stop_hook_active"[[:space:]]*:[[:space:]]*true' && exit 0
+# The reply's text, decoded from JSON.
+msg="$(printf '%s' "$input" |
+  sed -nE 's/.*"last_assistant_message"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)".*/\1/p' |
+  sed 's/\\\\/\x01/g; s/\\r//g; s/\\n/\n/g; s/\\t/ /g; s/\\"/"/g; s/\\u003[fF]/?/g; s/\x01/\\/g')"
+[ -n "$msg" ] || exit 0
+# The last line with something on it, without trailing spaces or closing marks.
+last="$(printf '%s\n' "$msg" | sed -E "s/[[:space:]*_\`)\"']+\$//" | grep -v '^$' | tail -n 1)"
+case "$last" in *'?') ;; *) exit 0 ;; esac
+cat <<'JSON'
+{"decision":"block","reason":"Your reply ends with a question in plain text. T3 shows this thread as done, so the person will not see it. If you need their answer, ask it now with the AskUserQuestion tool: one question, your recommendation first, everything they need to answer inside it. If you do not need an answer, end with a statement instead."}
+JSON

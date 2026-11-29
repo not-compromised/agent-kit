@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Run work that could touch the stream only while the person is offline:
+#   bash ~/kit/bin/offline <command> [<argument>...]
+# What counts is in ~/.claude/CLAUDE.md: renders, big copies, installs, and anything the stream
+# runs on. It asks first and starts the command only when the answer is offline, so a live answer
+# can never be skipped past by the way a command is chained. It asks bin/live when the kit has one,
+# and otherwise looks for the LIVE file, written when they say "I'm live".
+# Exit: the command's own code when it ran.
+#       101: live, nothing was started.   102: cannot tell, nothing was started; ask them.
+set -u
+[ "$#" -gt 0 ] || { echo "NOT RUN  usage: offline <command> [<argument>...]"; exit 102; }
+KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)" || { echo "NOT RUN  the kit folder could not be found; ask them"; exit 102; }
+if [ -f "$KIT/bin/live" ]; then
+  answer="$(bash "$KIT/bin/live" 2>&1)"; code=$?
+  answer="${answer//$'\r'/}"; answer="${answer%%$'\n'*}"
+elif [ -e "$KIT/LIVE" ]; then
+  answer="LIVE  they said \"I'm live\""; code=1
+else
+  answer="OFFLINE  no LIVE file"; code=0
+fi
+verdict="${answer%%[[:space:]]*}"
+case "$code:$verdict" in
+  0:OFFLINE) ;;
+  1:LIVE) echo "NOT RUN  $answer. Nothing was started: it waits for \"I'm off\", or for their explicit OK."; exit 101 ;;
+  *) echo "NOT RUN  the live check could not tell (${answer:-no answer}). Nothing was started: ask them."; exit 102 ;;
+esac
+"$@"

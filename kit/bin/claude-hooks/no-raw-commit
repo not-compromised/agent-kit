@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# Claude Code "PreToolUse" hook for the Bash and PowerShell tools. Refuses `git add` and
+# `git commit` typed by hand in the kit or in a project folder listed in projects.md: several
+# threads work there at once, and a hand commit saves their half-done files too. bin/commit saves
+# only the files a thread names. Every other folder, such as a thread's own T3 worktree, is left alone.
+# ~/.claude/settings.json runs it (skills/setup/SKILL.md says how); bin/check says when it is missing.
+# Reads the hook's JSON on stdin. Prints a deny decision, or nothing.
+#
+# It reads the command the way a shell would, well enough for this: words, quotes, and the
+# separators ; && || | & ( ) and line breaks. It follows cd, Set-Location and pushd, and each
+# `git -C` in order, so it judges the folder each git really runs in. Words inside quotes, such as
+# a commit message, are never taken for a command.
+set -u
+KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)" || exit 0
+input="$(tr -d '\r')"
+# Most commands have nothing to do with git: leave them at once.
+printf '%s' "$input" | grep -iqE 'git.*(add|commit)' || exit 0
+
+# A top-level string field of the JSON, decoded.
+field() {
+  printf '%s' "$input" | tr -d '\n' |
+    sed -nE 's/.*"'"$1"'"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)".*/\1/p' |
+    sed 's/\\\\/\x01/g; s/\\n/\n/g; s/\\r//g; s/\\t/ /g; s/\\"/"/g; s/\\\//\//g; s/\x01/\\/g'
+}
+
+# One spelling for every path: forward slashes, lower case, drive as c:/, no . or .. parts.
+norm() {
+  local p="$1" var part out=""
+  p="${p//\\//}"
+  for var in '~' '$HOME' '${HOME}' '$env:USERPROFILE' '$env:HOME' '%USERPROFILE%'; do
+    case "$p" in "$var") p="$HOME" ;; "$var"/*) p="$HOME/${p#"$var"/}" ;; esac
+  done
+  p="${p//\\//}"
+  case "$p" in /[a-zA-Z]/* | /[a-zA-Z]) p="${p:1:1}:${p:2}" ;; esac
+  p="$(printf '%s' "$p" | tr '[:upper:]' '[:lower:]')"
+  local lead=""
+  case "$p" in [a-z]:*) lead="${p:0:2}"; p="${p:2}" ;; esac
+  local abs=""; case "$p" in /*) abs=1 ;; esac
+  local IFS=/ parts=()
+  read -ra parts <<< "$p"
+  local kept=()
+  for part in "${parts[@]}"; do
+    case "$part" in
+      '' | .) ;;
+      ..) [ "${#kept[@]}" -gt 0 ] && unset 'kept[${#kept[@]}-1]' ;;
+      *) kept+=("$part") ;;
+    esac
+  done
+  out="${kept[*]}"
+  if [ -n "$lead" ]; then printf '%s/%s' "$lead" "$out"
+  elif [ -n "$abs" ]; then printf '/%s' "$out"
+  else printf '%s' "$out"; fi
+}
+# A path as seen from folder $2: absolute ones stand alone.
+resolve() {
+  case "$1" in
+    [A-Za-z]:* | /* | \\* | '~'* | '$'* | %*) norm "$1" ;;
+    *) norm "$2/$1" ;;
+  esac
+}
+
+shared=("$(norm "$KIT")")
+while IFS= read -r line || [ -n "$line" ]; do
+  line="${line%$'\r'}"
+  case "$line" in -*'|'*'|'*) ;; *) continue ;; esac
+  folder="$(printf '%s' "$line" | awk -F'[|]' '{ sub(/^[ \t]+/, "", $2); sub(/[ \t]+$/, "", $2); print $2 }')"
+  [ -n "$folder" ] && shared+=("$(norm "$folder")")
+done < "$KIT/projects.md" 2>/dev/null
+
+in_shared() {
+  local s
+  for s in "${shared[@]}"; do
+    case "$1" in "$s" | "$s"/*) printf '%s' "$s"; return 0 ;; esac
+  done
+  return 1
+}
+
+# Split the command into words, one per line; a separator becomes a line holding only \x02.
+words() {
+  local s="$1" i c q="" w="" have="" n=${#1}
+  for ((i = 0; i < n; i++)); do
+    c="${s:i:1}"
+    if [ -n "$q" ]; then
+      if [ "$c" = "$q" ]; then q=""
+      elif [ "$q" = '"' ] && [ "$c" = '\' ] && [ $((i + 1)) -lt "$n" ]; then i=$((i + 1)); w+="${s:i:1}"
+      else w+="$c"; fi
+      continue
+    fi
+    case "$c" in
+      "'" | '"') q="$c"; have=1 ;;
+      ' ' | $'\t') [ -n "$have" ] && printf '%s\n' "$w"; w=""; have="" ;;
+      ';' | '&' | '|' | '(' | ')' | $'\n')
+        [ -n "$have" ] && printf '%s\n' "$w"; w=""; have=""; printf '\x02\n' ;;
+      *) w+="$c"; have=1 ;;
+    esac
+  done
+  [ -n "$have" ] && printf '%s\n' "$w"
+  printf '\x02\n'
+}
+
+deny() {
+  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Not run: git add and git commit by hand in %s save other threads'"'"' half-done files too, because several threads work in that folder at once. Save only your own files with: bash ~/kit/bin/commit \\"what changed\\" <file>... It also sends them to GitHub. In your own T3 worktree, git by hand is fine."}}\n' "$1"
+  exit 0
+}
+
+# One command, its words in $@: follow a cd, or judge a git.
+judge() {
+  [ "$#" -gt 0 ] || return 0
+  # Leading VAR=value words, as in `GIT_DIR=x git commit`.
+  while [ "$#" -gt 0 ] && [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do shift; done
+  [ "$#" -gt 0 ] || return 0
+  local first
+  first="$(printf '%s' "${1##*[/\\]}" | tr '[:upper:]' '[:lower:]')"
+  case "$first" in
+    cd | chdir | pushd | sl | set-location | push-location)
+      shift
+      while [ "$#" -gt 0 ]; do
+        case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
+          -path | -literalpath) shift ;;
+          -*) shift ;;
+          *) dir="$(resolve "$1" "$dir")"; return 0 ;;
+        esac
+      done
+      dir="$(norm "$HOME")"; return 0 ;;
+    git | git.exe) ;;
+    *) return 0 ;;
+  esac
+  shift
+  local where="$dir"
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      -C) [ "$#" -ge 2 ] || return 0; where="$(resolve "$2" "$where")"; shift 2 ;;
+      -c | --git-dir | --work-tree | --namespace) shift 2 ;;
+      -*) shift ;;
+      *) break ;;
+    esac
+  done
+  [ "$#" -gt 0 ] || return 0
+  case "$1" in
+    add | commit) top="$(in_shared "$where")" && deny "$top" ;;
+  esac
+  return 0
+}
+
+cmd="$(field command)"
+dir="$(norm "$(field cwd)")"
+current=()
+while IFS= read -r word; do
+  if [ "$word" = $'\x02' ]; then
+    judge "${current[@]+"${current[@]}"}"
+    current=()
+  else
+    current+=("$word")
+  fi
+done < <(words "$cmd")
+exit 0

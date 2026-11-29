@@ -154,6 +154,27 @@ else
   fail "Claude Code's own memory is on: what it saves reaches only threads in one folder, never the kit. Set \"autoMemoryEnabled\": false in $HOME/.claude/settings.json."
 fi
 
+if [ -r "$HOME/.claude/settings.json" ]; then
+  settings="$(tr -d '\r\n' < "$HOME/.claude/settings.json")"
+  if printf '%s' "$settings" | grep -Eq '"autoCompactEnabled"[[:space:]]*:[[:space:]]*false'; then
+    fail "Claude Code's auto-compact is off, so a long thread stops with \"Prompt is too long\". Remove \"autoCompactEnabled\": false from $HOME/.claude/settings.json."
+  else
+    ok "auto-compact is on, so a long thread keeps going"
+  fi
+  # Each under its own event, the second for the Bash and PowerShell tools. Read without a JSON
+  # parser, which Git for Windows lacks: an event's first list must hold the kit's entry.
+  missing_hooks=""
+  printf '%s' "$settings" | grep -Eq '"Stop"[[:space:]]*:[[:space:]]*\[[^]]*kit/bin/claude-hooks/ask-with-tool' ||
+    missing_hooks="$missing_hooks ask-with-tool"
+  printf '%s' "$settings" | grep -Eq '"PreToolUse"[[:space:]]*:[[:space:]]*\[[^]]*"matcher"[[:space:]]*:[[:space:]]*"Bash\|PowerShell"[^]]*kit/bin/claude-hooks/no-raw-commit' ||
+    missing_hooks="$missing_hooks no-raw-commit"
+  if [ -n "$missing_hooks" ]; then
+    fail "the kit's Claude Code hooks are not in $HOME/.claude/settings.json (missing:$missing_hooks), so nothing catches a hidden question or a hand commit. Add them the way skills/setup/SKILL.md says."
+  else
+    ok "the kit's Claude Code hooks are in settings.json"
+  fi
+fi
+
 if [ -e "$KIT/changes.md" ]; then
   fail "changes.md is back: an older thread wrote to it. Move each of its entries into a file of its own in changes/, the way changes/README.md says, and remove changes.md."
 fi

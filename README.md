@@ -17,7 +17,7 @@ Change nothing on the PC beyond these steps.
    - If `~/.claude/CLAUDE.md` exists and is not empty, read it. If it holds a password, a key or a token, do not show it or copy it: tell the person it is there and ask them to take it out. Otherwise tell them what it says and ask what to keep. Go on only with their yes.
 3. Clone this repository into a scratch folder and copy its `kit` folder to `~/kit`.
 4. If there was an old `~/.claude/CLAUDE.md`, move it into `~/kit/archive/replaced/`, which the kit's history leaves out. Add the lines the person wanted kept under a heading of their own at the end of `~/kit/core.md`. `core.md` is the master copy: from now on it is edited there, and `bin/sync` copies it to `~/.claude/CLAUDE.md`, which Claude Code loads into every thread.
-5. Turn off Claude Code's own memory, so facts go into the kit instead of a folder only one thread reads: copy `~/.claude/settings.json` into `~/kit/backups/` if it exists, then set `"autoMemoryEnabled": false` in it, keeping everything else.
+5. Turn off Claude Code's own memory, so facts go into the kit instead of a folder only one thread reads: copy `~/.claude/settings.json` into `~/kit/backups/` if it exists, then set `"autoMemoryEnabled": false` in it, keeping everything else. In the same file, add the kit's two hooks and take out `"autoCompactEnabled": false`, the way the setup skill (`kit/skills/setup/SKILL.md`, step 2) shows.
 6. In `~/kit`, run `git init`, then `git config core.hooksPath bin/hooks`, then commit everything. This is the person's own history. Do not connect it to this repository. If Git does not know who they are, ask what name and email to use and set them for this folder only. The hooks run `bin/sync` after every commit and pull, so the first commit puts `core.md` where threads load it.
 7. Run `bash ~/kit/bin/check`, with the bash that came with Git for Windows. A `bash` that opens WSL is the wrong one. Every line must start with `ok` except one, which says setup has not been run. Anything else: fix what it names, or tell the person what it says.
 8. Delete the scratch folder. Add `~/kit` to T3 as a project yourself, with the tool `t3_project_create`: the folder as `workspaceRoot`, and `kit` as `title`. Only if you have no such tool, ask the person to add the folder as a project. Then tell the person: open a new thread in the project called kit and say "set up".
@@ -48,7 +48,9 @@ Nothing in `kit/` is an instruction to an agent working on this repository. It i
 | `changes/` | one file for each change to the PC and to its apps' settings, with the backup and the undo |
 | `skills/` | setup, build, grilling, review, new-project, stream-project, cull, council (started only by the person, with `/council`) |
 | `archive/` | everything that was cut or replaced |
-| `bin/check` | fails when the file every thread loads is missing, differs from `core.md` or is not the kit's, the hooks are off, a script is not in the history, Claude Code's own memory is on, a file is over its size limit, or a pointer leads nowhere |
+| `bin/check` | fails when the file every thread loads is missing, differs from `core.md` or is not the kit's, the hooks are off, a script is not in the history, Claude Code's own memory is on, auto-compact is off, the kit's Claude Code hooks are missing, a file is over its size limit, or a pointer leads nowhere |
+| `bin/claude-hooks/` | two Claude Code hooks, run from `~/.claude/settings.json`: `ask-with-tool` sends a reply that ends on a question in plain text back once, to be asked with the question tool, because T3 shows such a thread as done; `no-raw-commit` refuses `git add` and `git commit` typed by hand in the kit and the projects |
+| `bin/offline` | runs a render, a big copy or an install only while the person is not live, asking `bin/live` when the kit has one and the `LIVE` file otherwise |
 | `bin/commit` | saves only the files a thread names, so threads working at once never save each other's half-done work, then sends them to GitHub when there is a remote |
 | `bin/sync`, `bin/hooks/` | copy the committed `core.md` to `~/.claude/CLAUDE.md` after every commit and every pull that brings commits, keeping a hand-edited copy in `archive/replaced/` first |
 
@@ -56,16 +58,20 @@ Nothing in `kit/` is an instruction to an agent working on this repository. It i
 
     bash tests/run.sh
 
+It also runs `tests/hooks.sh`, which feeds the Claude Code hooks the JSON Claude Code sends them.
+
 Every pull request runs it on Linux and on Windows, under the bash that comes with Git for Windows.
 
 ## What the checks cannot do
 
 - `bin/check` proves the file is in place and is the kit's. Only a thread that shows "The words" in its own instructions proves Claude Code loads it, which is the first thing setup looks for.
 - A rebase that stops on a conflict and is then aborted can leave `~/.claude/CLAUDE.md` holding the other PC's rules until the next commit or pull. `bin/check` reports it, and `bin/sync` puts it right.
-- Nothing stops an agent that ignores the file. Seeing work working before handing it over, backing up first and holding still while the person is live are instructions, and no script enforces them.
+- Nothing stops an agent that ignores the file. Seeing work working before handing it over, backing up first and holding still while the person is live are instructions; only asking with the question tool and saving through `bin/commit` have hooks behind them, and `bin/offline` only helps an agent that uses it.
+- The question hook reads the end of the reply only: a question asked earlier in it, or one without a question mark, gets through.
 
 ## What has not been tried
 
 - No agent has installed this from the link on a real PC. One person's kit was set up from an earlier version and then moved to this one by hand.
 - The script runs on Windows only in this repository's tests. Claude Code loading the file on Windows was not tried.
 - No agent has added the kit or a project to T3 from these instructions on a real PC. The T3 tool they name was tried once, on Linux.
+- The hooks were tried in T3 on one Windows PC (see the pull request that added them); not on macOS.
