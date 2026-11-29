@@ -77,4 +77,4 @@ Every pull request runs it on Linux and on Windows, under the bash that comes wi
 - No agent has installed this from the link on a real PC. One person's kit was set up from an earlier version and then moved to this one by hand.
 - The script runs on Windows only in this repository's tests. Claude Code loading the file on Windows was not tried.
 - No agent has added the kit or a project to T3 from these instructions on a real PC. The T3 tool they name was tried once, on Linux.
-- The hooks were tried in T3 on one Windows PC (see the pull request that added them); not on macOS.
+- The hooks were seen working in Claude Code on Linux (a hand commit refused, a plain-text question sent back once), and their tests pass under Git for Windows. They are installed on one person's two Windows PCs but have not yet been seen firing in T3 there, nor tried on macOS.
