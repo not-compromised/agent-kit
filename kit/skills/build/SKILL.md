@@ -59,4 +59,8 @@ When it is done and seen working, remove what you made along the way in this tas
 
 A fact you found goes in `rig.md` or the project's notes, with the date. A choice someone would make again differently gets a decision (`decisions/README.md`).
 
+## Send it
+
+Last, send everything to GitHub. In every folder you saved in during this task, run `bash ~/kit/bin/commit --send` there and read its line. `SENT` means GitHub has all of it, on the branch you worked on. Any other line says what is in the way: do what it says, then run it again. If it still cannot be sent, the recap names the folder and why.
+
 Then recap the way "Recap" in your instructions says.

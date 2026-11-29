@@ -11,7 +11,7 @@ Work bigger than a change that one step undoes gets one review. A change that on
 
 ## If you built the work
 
-Start a fresh agent and give it only:
+Start a fresh agent with the Agent tool, on the newest Opus. It is never this thread, and never a copy of it. Give it only:
 
 - what the person asked for, in their words;
 - the decision files that cover what changed;

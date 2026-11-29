@@ -46,7 +46,7 @@ Nothing in `kit/` is an instruction to an agent working on this repository. It i
 | `projects.md` | one line for each project |
 | `decisions/` | one short file for each decision about the whole PC |
 | `changes/` | one file for each change to the PC and to its apps' settings, with the backup and the undo |
-| `skills/` | setup, build, grilling, review, new-project, stream-project, cull |
+| `skills/` | setup, build, grilling, review, new-project, stream-project, cull, council (started only by the person, with `/council`) |
 | `archive/` | everything that was cut or replaced |
 | `bin/check` | fails when the file every thread loads is missing, differs from `core.md` or is not the kit's, the hooks are off, a script is not in the history, Claude Code's own memory is on, a file is over its size limit, or a pointer leads nowhere |
 | `bin/commit` | saves only the files a thread names, so threads working at once never save each other's half-done work, then sends them to GitHub when there is a remote |
