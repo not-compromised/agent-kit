@@ -89,12 +89,47 @@ commit_hook "PowerShell keeps backslashes in quotes" 'C:\Users\kylel' 'Git -C "C
 commit_hook "PowerShell -LiteralPath .. into a worktree" 'C:\Users\kylel\stream' 'Set-Location -LiteralPath "..\.t3\worktrees\topic"; Git add .' allow PowerShell
 commit_hook "an escaped ; is an argument, not a separator" "$KIT" "printf '%s\n' \; git add ." allow
 commit_hook "an escaped quote does not hide the next command" "$KIT" 'printf "%s\n" a\"b; git add core.md' deny
+commit_hook "a comment is not a command" "$KIT" 'git status # inspect; git add only after review' allow
+commit_hook "a comment line before a command" "$KIT" '# git add later
+git status' allow
+commit_hook "a word with # inside is not a comment" "$KIT" 'git add notes#1.md' deny
+commit_hook "PowerShell script block into a worktree" 'C:\Users\kylel\stream' '& { Set-Location -LiteralPath "..\.t3\worktrees\topic"; git add . }' allow PowerShell
+commit_hook "PowerShell block in a project" 'C:\Users\kylel' 'Get-Item x | ForEach-Object { Set-Location C:\Users\kylel\stream; git add . }' deny PowerShell
+commit_hook "Pop-Location goes back" 'C:\Users\kylel\.t3\worktrees\topic' 'Push-Location C:\Users\kylel\stream; git status; Pop-Location; git add .' allow PowerShell
+commit_hook "pushd into a project" "$W/wt" "pushd $W/proj && git add ." deny
+commit_hook "popd out of a project" "$W/wt" "pushd $W/proj && popd && git add ." allow
+commit_hook "<<- here-document skips indented text" "$KIT" "cat <<-EOF
+	git add .
+	EOF
+git status" allow
+commit_hook "<<- here-document ends at the first delimiter line" "$KIT" "cat <<-EOF
+	Notes
+	EOF
+git add README.md" deny
+commit_hook "a space-indented EOF does not end a << here-document" "$KIT" "cat <<EOF
+ EOF
+git add .
+EOF
+git status" allow
+commit_hook "bash -lc with two lines" "$KIT" "bash -lc 'git status
+git add README.md'" deny
+commit_hook "\${HOME} in a cd" "$W/other" 'cd ${HOME}/kit && git add .' deny
 commit_hook "--git-dir elsewhere" "$KIT" "cd $W/wt && git --git-dir=$W/wt/.git commit -m x" allow
 
-long="printf '%s' 'git add $(head -c 19000 /dev/zero | tr '\0' x)'"
-start=$(date +%s)
-commit_hook "a long quoted argument" "$KIT" "$long" allow
-[ $(( $(date +%s) - start )) -le 3 ] && ok "commit hook: a long quoted argument takes under 3 seconds" || bad "commit hook: speed" "took $(( $(date +%s) - start ))s"
+# Speed: long commands under the 20,000-character limit stay quick.
+speedy() { # name command
+  local start end
+  start=$(date +%s)
+  commit_hook "$1" "$KIT" "$2" "$3"
+  end=$(date +%s)
+  [ $((end - start)) -le 3 ] && ok "commit hook: $1 takes under 3 seconds" || bad "commit hook: speed of $1" "took $((end - start))s"
+}
+xs="$(printf 'x%.0s' $(seq 1 19000))"
+speedy "a long quoted argument" "printf '%s' 'git add $xs'" allow
+colons="$(printf ':\n%.0s' $(seq 1 9000))"
+speedy "9,000 short lines" "$colons# git add later" allow
+dots="$(printf '\\.%.0s' $(seq 1 9000))"
+speedy "9,000 escaped dots" "echo git add $dots" allow
 
 stop_hook() { # name message stop_active want(block|pass)
   local out got=pass
