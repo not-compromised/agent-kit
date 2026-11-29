@@ -78,8 +78,9 @@ in_shared() {
   return 1
 }
 
-# Split the command into words, one per line. A separator becomes a line holding only \x02, and
-# ( { and ) } become \x03 and \x04, so a cd inside a subshell or a block ends with it. A line break
+# Split the command into words, one per line. A separator becomes a line holding only \x02. In
+# Bash, ( and ) become \x03 and \x04, so a cd inside a subshell ends with it; a { } block and a
+# PowerShell script block keep a cd, as the shells do. A line break
 # inside a quoted word is kept as \x05. Comments are skipped, and so are a here-document's lines,
 # which are text, not commands. It walks the command once, a byte at a time.
 words() {
@@ -131,15 +132,16 @@ words() {
             case "$c" in "'" | '"' | '\') ;; [A-Za-z0-9_.-]) delim+="$c" ;; *) break ;; esac
             i=$((i + 1))
           done
+          # Only a plain word that starts with a letter counts, ended by a space, a line break or an
+          # operator. Anything else (1<<2 in arithmetic, <<X$Y) is not skipped: its lines are read.
+          case "$delim" in [A-Za-z_]*) ;; *) delim="" ;; esac
+          case "${s:i:1}" in '' | ' ' | $'\t' | $'\n' | ';' | '&' | '|' | '>' | ')') ;; *) delim="" ;; esac
         else emit; fi ;;
       '{' | '}')
-        if [ -z "$have" ]; then
-          emit
-          if [ "$c" = '{' ]; then printf '\x03\n'; else printf '\x04\n'; fi
-        else w+="$c"; fi ;;
+        if [ -z "$have" ]; then emit; printf '\x02\n'; else w+="$c"; fi ;;
       ' ' | $'\t') emit ;;
-      '(') emit; printf '\x03\n' ;;
-      ')') emit; printf '\x04\n' ;;
+      '(') emit; if [ -n "$bash_escapes" ]; then printf '\x03\n'; else printf '\x02\n'; fi ;;
+      ')') emit; if [ -n "$bash_escapes" ]; then printf '\x04\n'; else printf '\x02\n'; fi ;;
       $'\n')
         emit; printf '\x02\n'
         if [ -n "$delim" ]; then

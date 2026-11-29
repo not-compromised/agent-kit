@@ -114,6 +114,13 @@ git status" allow
 commit_hook "bash -lc with two lines" "$KIT" "bash -lc 'git status
 git add README.md'" deny
 commit_hook "\${HOME} in a cd" "$W/other" 'cd ${HOME}/kit && git add .' deny
+commit_hook "a cd inside a { } block carries on after it" "$W/wt" "{ cd $W/proj; } && git add ." deny
+commit_hook "a Set-Location inside a script block carries on" 'C:\Users\kylel' '& { Set-Location C:\Users\kylel\stream }; git add .' deny PowerShell
+commit_hook "1<<2 in arithmetic is not a here-document" "$KIT" 'echo $((1<<2))
+git add .' deny
+commit_hook "<<X\$Y is not skipped" "$KIT" 'cat <<X$Y
+git add .
+X' deny
 commit_hook "--git-dir elsewhere" "$KIT" "cd $W/wt && git --git-dir=$W/wt/.git commit -m x" allow
 
 # Speed: long commands under the 20,000-character limit stay quick.
