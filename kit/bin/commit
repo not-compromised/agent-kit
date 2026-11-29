@@ -87,35 +87,60 @@ fi
 theirs="$(git rev-parse -q --verify "origin/$branch")"
 if [ -n "$theirs" ] && ! git merge-base --is-ancestor "$theirs" HEAD; then
   # The other PC saved something first. The merge is built outside the shared folder, so no merge
-  # is ever left open here for another thread to trip over, and nothing is aborted.
+  # is ever left open here for another thread to trip over, and nothing is aborted. Its paths are
+  # the repository's, so work from the top of the folder.
+  cd "$top" || exit 1
   head_now="$(git rev-parse HEAD)"
   if ! out="$(git merge-tree --write-tree "$head_now" "$theirs" 2>/dev/null)"; then
     echo "SAVED HERE, NOT SENT  $short: the other PC changed the same lines as this one. Bring its work in by hand."
     exit 1
   fi
   tree="${out%%$'\n'*}"
-  mapfile -d '' incoming < <(git diff --no-renames --name-only -z "$head_now" "$tree")
+  merged="$(git commit-tree "$tree" -p "$head_now" -p "$theirs" -m "Bring in the other PC's work")" ||
+    { echo "SAVED HERE, NOT SENT  $short: could not make the merge"; exit 1; }
+  mapfile -d '' incoming < <(git diff --no-renames --name-only -z "$head_now" "$merged")
+  # A file is safe to replace only when the folder and the index both hold exactly the saved
+  # version, or, for a file new to this PC, when nothing is there at all.
+  untouched() {
+    local p="$1" saved_blob staged
+    saved_blob="$(git rev-parse -q --verify "$head_now:$p" 2>/dev/null)"
+    staged="$(git --literal-pathspecs ls-files -s -- "$p" | awk '{print $2}')"
+    if [ -z "$saved_blob" ]; then
+      [ ! -e "$p" ] && [ ! -L "$p" ] && [ -z "$staged" ]
+    else
+      [ -f "$p" ] && [ "$staged" = "$saved_blob" ] && [ "$(git hash-object --path="$p" -- "$p")" = "$saved_blob" ]
+    fi
+  }
+  put_back() {
+    local p
+    for p in "$@"; do
+      if git rev-parse -q --verify "$head_now:$p" >/dev/null 2>&1; then
+        git --literal-pathspecs checkout -q "$head_now" -- "$p" 2>/dev/null
+      else
+        git --literal-pathspecs rm -q --cached --ignore-unmatch -- "$p" 2>/dev/null
+        rm -f -- "$p"
+      fi
+    done
+  }
+  written=()
   for p in "${incoming[@]}"; do
-    if ! git --literal-pathspecs diff --quiet "$head_now" -- "$p" 2>/dev/null ||
-      [ -n "$(git --literal-pathspecs ls-files --others --exclude-standard -- "$p")" ]; then
+    if ! untouched "$p"; then
+      put_back "${written[@]}"
       echo "SAVED HERE, NOT SENT  $short: the other PC changed $p, which is being edited here. The next commit tries again."
       exit 1
     fi
+    written+=("$p")
+    if git cat-file -e "$merged:$p" 2>/dev/null; then
+      git --literal-pathspecs checkout -q "$merged" -- "$p" 2>/dev/null
+    else
+      git --literal-pathspecs rm -q --cached --ignore-unmatch -- "$p" 2>/dev/null && rm -f -- "$p"
+    fi || { put_back "${written[@]}"; echo "SAVED HERE, NOT SENT  $short: $p could not be written. The next commit tries again."; exit 1; }
   done
-  merged="$(git commit-tree "$tree" -p "$head_now" -p "$theirs" -m "Bring in the other PC's work")" ||
-    { echo "SAVED HERE, NOT SENT  $short: could not make the merge"; exit 1; }
   if ! git update-ref -m "commit: bring in the other PC's work" HEAD "$merged" "$head_now" 2>/dev/null; then
+    put_back "${written[@]}"
     echo "SAVED HERE, NOT SENT  $short: another thread saved at the same moment. The next commit tries again."
     exit 1
   fi
-  for p in "${incoming[@]}"; do
-    if git cat-file -e "$merged:$p" 2>/dev/null; then
-      git --literal-pathspecs checkout -q "$merged" -- "$p"
-    else
-      git --literal-pathspecs rm -q --cached --ignore-unmatch -- "$p"
-      rm -f -- "$p"
-    fi
-  done
   sync_core
 fi
 if ! git push -q origin "$branch" 2>/dev/null; then

@@ -235,10 +235,25 @@ holds "two hand edits replaced in the same second both stay in the archive" test
 
 ready_kit locked
 mkdir "$(git -C "$KIT" rev-parse --absolute-git-dir)/kit-sync.lock"
+sleep 300 & HOLDER=$!
+printf '%s\n' "$HOLDER" > "$(git -C "$KIT" rev-parse --absolute-git-dir)/kit-sync.lock/pid"
 printf '\nA hand edit while another sync runs.\n' >> "$CORE"
 run bash "$KIT/bin/sync"
 expect "sync waits for another sync and then gives up without touching the file" 2 "another sync is still running"
 holds "the loaded file was left alone" grep -qF "A hand edit while another sync runs." "$CORE"
+kill "$HOLDER" 2>/dev/null
+
+ready_kit stalelock
+mkdir "$(git -C "$KIT" rev-parse --absolute-git-dir)/kit-sync.lock"
+printf '999999\n' > "$(git -C "$KIT" rev-parse --absolute-git-dir)/kit-sync.lock/pid"
+printf '\nA hand edit.\n' >> "$CORE"
+run bash "$KIT/bin/sync"
+expect "sync clears a lock whose owner is gone, and goes ahead" 0 "SYNCED"
+
+ready_kit hookdir
+rm "$KIT/bin/hooks/post-merge" && mkdir "$KIT/bin/hooks/post-merge"
+run bash "$KIT/bin/check"
+expect "check fails when a hook is a folder" 1 "hooks are off"
 
 ready_kit nohookfiles
 mv "$KIT/bin/hooks" "$WORK/nohookfiles-hooks"
@@ -300,6 +315,19 @@ run bash bin/commit "third" changes/2026-01-06-third.md
 expect "commit does not bring in the other PC's change to a file a thread here is editing" 1 "being edited here"
 holds "the half-written file is untouched" test "$(cat rig.md)" = "$before"
 holds "and no merge was left open" bash -c '! git rev-parse -q --verify MERGE_HEAD'
+git checkout -q -- rig.md
+mkdir -p notes && printf 'kept here, outside the history\n' > notes/local.md
+printf 'notes/local.md\n' >> .git/info/exclude
+cd "$PC2_HOME/kit"
+HOME="$PC2_HOME" git pull -q origin "$BRANCH"
+mkdir -p notes && printf 'from the second PC\n' > notes/local.md
+HOME="$PC2_HOME" run bash bin/commit "notes from pc2" notes/local.md
+cd "$KIT/skills"
+printf '# A fourth change\n' > ../changes/2026-01-07-fourth.md
+run bash ../bin/commit "fourth" ../changes/2026-01-07-fourth.md
+expect "commit, run from a subfolder, refuses an incoming file that exists here outside the history" 1 "being edited here"
+holds "the local file outside the history is untouched" grep -qF "kept here, outside the history" "$KIT/notes/local.md"
+cd "$REPO"
 cd "$REPO"
 HOME="$PC1_HOME"
 
