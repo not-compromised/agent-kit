@@ -23,7 +23,8 @@ trap 'rm -f "$tmp"' EXIT
 same() { [ -f "$CORE" ] && [ "$(tr -d '\r' < "$CORE")" = "$(tr -d '\r' < "$tmp")" ]; }
 wrote=""
 keep=""
-for try in 1 2 3 4 5; do
+for try in 1 2 3 4 5 6; do
+  read_at="$(git -C "$KIT" rev-parse -q --verify HEAD)"
   git -C "$KIT" show HEAD:core.md > "$tmp" 2>/dev/null || { echo "NOT SYNCED  the kit has no committed core.md"; exit 2; }
   if same; then
     if [ -n "$wrote" ]; then
@@ -33,6 +34,7 @@ for try in 1 2 3 4 5; do
     fi
     exit 0
   fi
+  [ "$try" -lt 6 ] || break
   # A loaded file that matches an earlier committed core.md was only out of date. Anything else was
   # edited by hand, so it is kept.
   if [ -f "$CORE" ]; then
@@ -49,6 +51,9 @@ for try in 1 2 3 4 5; do
       cp "$CORE" "$keep" || { echo "NOT SYNCED  could not keep a copy of the old $CORE"; exit 2; }
     fi
   fi
+  # Rules committed since they were read are read again first, so an older sync writes old rules
+  # only in the moment between this check and the write.
+  [ "$(git -C "$KIT" rev-parse -q --verify HEAD)" = "$read_at" ] || continue
   mv -f "$tmp" "$CORE" || { echo "NOT SYNCED  could not write $CORE"; exit 2; }
   wrote=1
 done

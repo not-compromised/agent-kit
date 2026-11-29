@@ -180,12 +180,13 @@ if [ -n "$theirs" ] && ! git merge-base --is-ancestor "$theirs" HEAD; then
   fi
   sync_core
 fi
-if ! git push -q origin "$branch" 2>/dev/null; then
+sent="$(git rev-parse HEAD)"
+if ! git push -q origin "$sent:refs/heads/$branch" 2>/dev/null; then
   echo "SAVED HERE, NOT SENT  $short: GitHub refused it. The next commit tries again."
   exit 1
 fi
 if [ -n "$send_only" ]; then
-  echo "SENT  GitHub has everything saved here, up to $(git rev-parse --short HEAD)"
+  echo "SENT  GitHub has everything saved here, up to $(git rev-parse --short "$sent")"
 else
   echo "SAVED AND SENT  $short $msg"
 fi
