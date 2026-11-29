@@ -68,6 +68,8 @@ Every pull request runs it on Linux and on Windows, under the bash that comes wi
 - A rebase that stops on a conflict and is then aborted can leave `~/.claude/CLAUDE.md` holding the other PC's rules until the next commit or pull. `bin/check` reports it, and `bin/sync` puts it right.
 - Nothing stops an agent that ignores the file. Seeing work working before handing it over, backing up first and holding still while the person is live are instructions; only asking with the question tool and saving through `bin/commit` have hooks behind them, and `bin/offline` only helps an agent that uses it.
 - The question hook reads the end of the reply only: a question asked earlier in it, or one without a question mark, gets through.
+- The commit hook guards against habit, not against an agent set on getting round it: `eval`, `$(...)`, an encoded PowerShell command or a command over 20,000 characters get through.
+- `bin/offline` in a kit without `bin/live` goes by the `LIVE` file alone, as "I'm live" defines it there; a stream started without saying so is not seen.
 
 ## What has not been tried
 

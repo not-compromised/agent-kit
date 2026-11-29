@@ -188,6 +188,25 @@ settings_with "" | grep -v ask-with-tool > "$HOME/.claude/settings.json"
 run bash "$KIT/bin/check"
 expect "check fails when a Claude Code hook is missing" 1 "missing: ask-with-tool"
 
+ready_kit otherhooks
+printf '%s\n' '{ "autoMemoryEnabled": false, "hooks": {' \
+  '"Stop": [{"hooks": [{"type": "command", "command": "echo other"}]}, {"hooks": [{"type": "command", "command": "bash \"$HOME/kit/bin/claude-hooks/ask-with-tool\""}]}],' \
+  '"PreToolUse": [{"hooks": [{"type": "command", "command": "bash \"$HOME/kit/bin/claude-hooks/no-raw-commit\""}], "matcher": "Bash|PowerShell"}] } }' > "$HOME/.claude/settings.json"
+run bash "$KIT/bin/check"
+expect "check passes the hooks beside other hooks, with keys in any order" 0 "check passed"
+
+ready_kit wrongevent
+settings_with "" | sed 's/"Stop"/"PostToolUse"/' > "$HOME/.claude/settings.json"
+run bash "$KIT/bin/check"
+expect "check fails a hook put under the wrong event" 1 "missing: ask-with-tool"
+
+ready_kit compactsplit
+settings_with '
+  "autoCompactEnabled":
+     false,' > "$HOME/.claude/settings.json"
+run bash "$KIT/bin/check"
+expect "check reads auto-compact off across a line break" 1 "auto-compact is off"
+
 ready_kit commit
 cd "$KIT"
 printf '\nHalf done by another thread.\n' >> rig.md

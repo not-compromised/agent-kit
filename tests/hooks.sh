@@ -69,7 +69,32 @@ commit_hook "PowerShell Git add" 'C:\Users\kylel\stream' 'Git add .' deny PowerS
 commit_hook "a backslash-escaped git" "$KIT" 'g\it commit -m x' deny
 commit_hook "--git-dir into the kit" "$W/wt" "git --git-dir=$KIT/.git --work-tree=$KIT add ." deny
 commit_hook "GIT_DIR into a project" "$W/wt" "GIT_DIR=$W/proj/.git git commit -m x" deny
+commit_hook "bash -lc around git" "$W/wt" "bash -lc 'cd $W/proj && git commit -m x'" deny
+commit_hook "powershell -ExecutionPolicy Bypass -Command" "$W/wt" "powershell -NoProfile -ExecutionPolicy Bypass -Command 'Set-Location $W/proj; git add .'" deny
+commit_hook "env with an option" "$KIT" 'env -i git add .' deny
+commit_hook "timeout with a duration" "$KIT" 'timeout 30 git commit -m x' deny
+commit_hook "a cd inside a subshell ends with it" "$KIT" '(cd ..) && git add core.md' deny
+commit_hook "a subshell into a worktree" "$KIT" "(cd $W/wt && git commit -m x)" allow
+commit_hook "a here-document's lines are text" "$KIT" "cat > notes.md <<'EOF'
+git add .
+git commit -m x
+EOF
+echo done" allow
+commit_hook "after a here-document, commands count again" "$KIT" "cat > notes.md <<EOF
+text
+EOF
+git add notes.md" deny
+commit_hook "-c with nothing after it does not hang" "$KIT" 'git -c; echo add' allow
+commit_hook "PowerShell keeps backslashes in quotes" 'C:\Users\kylel' 'Git -C "C:\Users\kylel\stream" add .' deny PowerShell
+commit_hook "PowerShell -LiteralPath .. into a worktree" 'C:\Users\kylel\stream' 'Set-Location -LiteralPath "..\.t3\worktrees\topic"; Git add .' allow PowerShell
+commit_hook "an escaped ; is an argument, not a separator" "$KIT" "printf '%s\n' \; git add ." allow
+commit_hook "an escaped quote does not hide the next command" "$KIT" 'printf "%s\n" a\"b; git add core.md' deny
 commit_hook "--git-dir elsewhere" "$KIT" "cd $W/wt && git --git-dir=$W/wt/.git commit -m x" allow
+
+long="printf '%s' 'git add $(head -c 19000 /dev/zero | tr '\0' x)'"
+start=$(date +%s)
+commit_hook "a long quoted argument" "$KIT" "$long" allow
+[ $(( $(date +%s) - start )) -le 3 ] && ok "commit hook: a long quoted argument takes under 3 seconds" || bad "commit hook: speed" "took $(( $(date +%s) - start ))s"
 
 stop_hook() { # name message stop_active want(block|pass)
   local out got=pass
@@ -98,6 +123,8 @@ stop_hook "a question answered on the last line" 'Was it fixed?
 Yes, I fixed it.' false pass
 out="$(printf '{"hook_event_name":"Stop","stop_hook_active":false,"last_assistant_message":"All done.\\r\\nReady?\\r\\n"}' | bash "$KIT/bin/claude-hooks/ask-with-tool")"
 printf '%s' "$out" | grep -q '"decision":"block"' && ok "question hook: Windows line endings" || bad "question hook: Windows line endings" "$out"
+out="$(printf '%s' '{"stop_hook_active":false,"last_assistant_message":"Ready?\u000a"}' | bash "$KIT/bin/claude-hooks/ask-with-tool")"
+printf '%s' "$out" | grep -q '"decision":"block"' && ok "question hook: a \\u000a line break" || bad "question hook: \\u000a" "$out"
 stop_hook "quoted words, statement at the end" 'Left for you: say "I'\''m off" when you finish.' false pass
 out="$(printf '{"hook_event_name":"Stop","stop_hook_active":false}' | bash "$KIT/bin/claude-hooks/ask-with-tool")"
 [ -z "$out" ] && ok "question hook: no reply text, nothing to do" || bad "question hook: no reply text" "$out"

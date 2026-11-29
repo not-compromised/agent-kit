@@ -162,11 +162,23 @@ if [ -r "$HOME/.claude/settings.json" ]; then
     ok "auto-compact is on, so a long thread keeps going"
   fi
   # Each under its own event, the second for the Bash and PowerShell tools. Read without a JSON
-  # parser, which Git for Windows lacks: an event's first list must hold the kit's entry.
+  # parser, which Git for Windows lacks: the text from an event's name up to the next event's name
+  # must hold the kit's command (and, for PreToolUse, the matcher), in any order.
+  event_text() {
+    local rest e
+    case "$settings" in *"\"$1\""*) ;; *) return 1 ;; esac
+    rest="${settings#*\"$1\"}"
+    for e in PreToolUse PostToolUse PostToolUseFailure PermissionRequest Notification UserPromptSubmit \
+      Stop SubagentStart SubagentStop PreCompact PostCompact SessionStart SessionEnd; do
+      [ "$e" = "$1" ] || rest="${rest%%\"$e\"*}"
+    done
+    printf '%s' "$rest"
+  }
   missing_hooks=""
-  printf '%s' "$settings" | grep -Eq '"Stop"[[:space:]]*:[[:space:]]*\[[^]]*kit/bin/claude-hooks/ask-with-tool' ||
-    missing_hooks="$missing_hooks ask-with-tool"
-  printf '%s' "$settings" | grep -Eq '"PreToolUse"[[:space:]]*:[[:space:]]*\[[^]]*"matcher"[[:space:]]*:[[:space:]]*"Bash\|PowerShell"[^]]*kit/bin/claude-hooks/no-raw-commit' ||
+  event_text Stop | grep -q 'kit/bin/claude-hooks/ask-with-tool' || missing_hooks="$missing_hooks ask-with-tool"
+  pre="$(event_text PreToolUse)"
+  { printf '%s' "$pre" | grep -q 'kit/bin/claude-hooks/no-raw-commit' &&
+    printf '%s' "$pre" | grep -Eq '"matcher"[[:space:]]*:[[:space:]]*"Bash\|PowerShell"'; } ||
     missing_hooks="$missing_hooks no-raw-commit"
   if [ -n "$missing_hooks" ]; then
     fail "the kit's Claude Code hooks are not in $HOME/.claude/settings.json (missing:$missing_hooks), so nothing catches a hidden question or a hand commit. Add them the way skills/setup/SKILL.md says."

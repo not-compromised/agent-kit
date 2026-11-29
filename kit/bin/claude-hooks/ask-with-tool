@@ -11,7 +11,7 @@ printf '%s' "$input" | grep -Eq '"stop_hook_active"[[:space:]]*:[[:space:]]*true
 # The reply's text, decoded from JSON.
 msg="$(printf '%s' "$input" |
   sed -nE 's/.*"last_assistant_message"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)".*/\1/p' |
-  sed 's/\\\\/\x01/g; s/\\r//g; s/\\n/\n/g; s/\\t/ /g; s/\\"/"/g; s/\\u003[fF]/?/g; s/\x01/\\/g')"
+  sed 's/\\\\/\x01/g; s/\\r//g; s/\\u000[dD]//g; s/\\n/\n/g; s/\\u000[aA]/\n/g; s/\\t/ /g; s/\\"/"/g; s/\\u003[fF]/?/g; s/\x01/\\/g')"
 [ -n "$msg" ] || exit 0
 # The last line with something on it, without trailing spaces or closing marks.
 last="$(printf '%s\n' "$msg" | sed -E "s/[[:space:]*_\`)\"']+\$//" | grep -v '^$' | tail -n 1)"
