@@ -250,6 +250,12 @@ printf '\nA hand edit.\n' >> "$CORE"
 run bash "$KIT/bin/sync"
 expect "sync clears a lock whose owner is gone, and goes ahead" 0 "SYNCED"
 
+ready_kit ownerless
+mkdir "$(git -C "$KIT" rev-parse --absolute-git-dir)/kit-sync.lock"
+printf '\nA hand edit.\n' >> "$CORE"
+run bash "$KIT/bin/sync"
+expect "sync clears a lock that never got an owner, and goes ahead" 0 "SYNCED"
+
 ready_kit hookdir
 rm "$KIT/bin/hooks/post-merge" && mkdir "$KIT/bin/hooks/post-merge"
 run bash "$KIT/bin/check"

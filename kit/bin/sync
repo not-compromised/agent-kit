@@ -17,21 +17,27 @@ CORE="$HOME/.claude/CLAUDE.md"
 # cleared, and a sync that still cannot get it after ten seconds gives up without touching anything.
 lock="$(git -C "$KIT" rev-parse --absolute-git-dir 2>/dev/null)/kit-sync.lock"
 [ "$lock" != "/kit-sync.lock" ] || { echo "NOT SYNCED  the kit has no history"; exit 2; }
+# A sync claims the lock by renaming its own folder, with its PID already inside, into place: one
+# step, so there is never a lock without an owner. A lock whose owner has died is moved aside, and
+# removed only if its owner is still dead once it has been moved.
+mine="$lock.$$"
+rm -rf "$mine"
+mkdir "$mine" && echo "$$" > "$mine/pid" || { echo "NOT SYNCED  could not make a lock"; exit 2; }
 got=""
 for _ in $(seq 1 100); do
-  if mkdir "$lock" 2>/dev/null; then
-    echo "$$" > "$lock/pid"
-    got=1
-    break
-  fi
+  if mv -T "$mine" "$lock" 2>/dev/null; then got=1; break; fi
   owner="$(cat "$lock/pid" 2>/dev/null)"
-  if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then
-    rm -f "$lock/pid"
-    rmdir "$lock" 2>/dev/null
+  if [ -z "$owner" ] || ! kill -0 "$owner" 2>/dev/null; then
+    dead="$lock.dead.$$"
+    if mv -T "$lock" "$dead" 2>/dev/null; then
+      owner="$(cat "$dead/pid" 2>/dev/null)"
+      if [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null; then mv -T "$dead" "$lock" 2>/dev/null; else rm -rf "$dead"; fi
+    fi
     continue
   fi
   sleep 0.1
 done
+[ -n "$got" ] || rm -rf "$mine"
 [ -n "$got" ] || { echo "NOT SYNCED  another sync is still running"; exit 2; }
 tmp="$CORE.$$.new"
 release_lock() { [ "$(cat "$lock/pid" 2>/dev/null)" = "$$" ] && rm -f "$lock/pid" && rmdir "$lock" 2>/dev/null; }

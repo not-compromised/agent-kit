@@ -111,9 +111,14 @@ if [ -n "$theirs" ] && ! git merge-base --is-ancestor "$theirs" HEAD; then
       [ -f "$p" ] && [ "$staged" = "$saved_blob" ] && [ "$(git hash-object --path="$p" -- "$p")" = "$saved_blob" ]
     fi
   }
+  # Put back only files that still hold what this script wrote: a thread that edited one since
+  # keeps its edit.
   put_back() {
     local p
     for p in "$@"; do
+      if [ -e "$p" ] && [ "$(git hash-object --path="$p" -- "$p" 2>/dev/null)" != "$(git rev-parse -q --verify "$merged:$p" 2>/dev/null)" ]; then
+        continue
+      fi
       if git rev-parse -q --verify "$head_now:$p" >/dev/null 2>&1; then
         git --literal-pathspecs checkout -q "$head_now" -- "$p" 2>/dev/null
       else
@@ -122,13 +127,15 @@ if [ -n "$theirs" ] && ! git merge-base --is-ancestor "$theirs" HEAD; then
       fi
     done
   }
-  written=()
+  # Every file is checked before any is written.
   for p in "${incoming[@]}"; do
     if ! untouched "$p"; then
-      put_back "${written[@]}"
       echo "SAVED HERE, NOT SENT  $short: the other PC changed $p, which is being edited here. The next commit tries again."
       exit 1
     fi
+  done
+  written=()
+  for p in "${incoming[@]}"; do
     written+=("$p")
     if git cat-file -e "$merged:$p" 2>/dev/null; then
       git --literal-pathspecs checkout -q "$merged" -- "$p" 2>/dev/null
