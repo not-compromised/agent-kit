@@ -14,7 +14,7 @@ Do not write one for how a change was made, or for a fact about the PC (that goe
 
 ## How to write one
 
-Name the file with the next number and a short name, such as `0007-mic-through-the-mixer.md`:
+Name the file with today's date and a short name, such as `2026-01-31-mic-through-the-mixer.md`. Threads work at the same time, and two of them counting up to the next number pick the same one; a date and a name rarely clash. If the name is taken, add a word. Files named with a number from before this rule keep their names.
 
     # The decision, in a few words
 
@@ -29,4 +29,4 @@ Name the file with the next number and a short name, such as `0007-mic-through-t
 
 ## Changing one
 
-A decision is never rewritten into a different decision, and never culled for going unused. Write the new one with a line `Replaces: 0007`, and move the old file into the kit's `archive/` folder under the same path.
+A decision is never rewritten into a different decision, and never culled for going unused. Write the new one with a line `Replaces:` and the old file's name, and move the old file into the kit's `archive/` folder under the same path.

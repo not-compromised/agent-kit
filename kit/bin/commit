@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Save your own files in this folder's history, then send them to GitHub when the folder has one.
+#
+#   bash ~/kit/bin/commit "what changed" <file> [<file>...]
+#
+# Run it inside the folder whose history it is: the kit, or a project. Several threads work in
+# the same folders at once, so it commits only the files you name. Another thread's half-done
+# files, and anything it staged, stay as they were. It never uses `git add` on the shared index.
+#
+# Prints one line. Exit 0: saved, and sent when there is a remote.
+#                  Exit 1: saved on this PC only; the line says why it was not sent.
+#                  Exit 2: nothing saved.
+set -u
+msg="${1:-}"
+[ "$#" -gt 0 ] && shift
+if [ -z "$msg" ] || [ "$#" -eq 0 ]; then
+  echo "NOT SAVED  usage: commit \"what changed\" <file> [<file>...]"
+  exit 2
+fi
+top="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "NOT SAVED  this folder has no history (it is not a git repository)"; exit 2; }
+for path in "$@"; do
+  if git check-ignore -q -- "$path"; then
+    echo "NOT SAVED  $path is left out of the history on purpose (.gitignore); a backup or an app's settings never goes in"
+    exit 2
+  fi
+done
+
+idx="$(mktemp "${TMPDIR:-/tmp}/kit-commit-index.XXXXXX")" || { echo "NOT SAVED  could not make a scratch file"; exit 2; }
+trap 'rm -f "$idx"' EXIT
+
+saved=""
+for _ in 1 2 3; do
+  base="$(git rev-parse -q --verify HEAD)"
+  rm -f "$idx"
+  if [ -n "$base" ]; then
+    GIT_INDEX_FILE="$idx" git read-tree "$base" || { echo "NOT SAVED  could not read the history"; exit 2; }
+  fi
+  GIT_INDEX_FILE="$idx" git add -A -- "$@" || { echo "NOT SAVED  could not add: $*"; exit 2; }
+  if [ -n "$base" ] && GIT_INDEX_FILE="$idx" git diff --cached --quiet "$base" --; then
+    echo "NOT SAVED  nothing changed in: $*"
+    exit 2
+  fi
+  tree="$(GIT_INDEX_FILE="$idx" git write-tree)" || { echo "NOT SAVED  could not write the change"; exit 2; }
+  if [ -n "$base" ]; then
+    new="$(git commit-tree "$tree" -p "$base" -m "$msg")" || { echo "NOT SAVED  could not make the commit"; exit 2; }
+    # Only if no other thread moved the history meanwhile; otherwise build it again on top of theirs.
+    git update-ref -m "commit: $msg" HEAD "$new" "$base" 2>/dev/null && { saved="$new"; break; }
+  else
+    new="$(git commit-tree "$tree" -m "$msg")" || { echo "NOT SAVED  could not make the commit"; exit 2; }
+    git update-ref -m "commit (initial): $msg" HEAD "$new" "" 2>/dev/null && { saved="$new"; break; }
+  fi
+done
+[ -n "$saved" ] || { echo "NOT SAVED  other threads kept saving at the same moment; try again"; exit 2; }
+
+# The shared index learns only about these files, so `git status` shows them as saved.
+git reset -q "$saved" -- "$@" 2>/dev/null
+# A commit made this way runs no hooks, so do what the post-commit hook would.
+[ -x "$top/bin/sync" ] && [ "$(git config core.hooksPath)" = "bin/hooks" ] && bash "$top/bin/sync" --quiet
+short="$(git rev-parse --short "$saved")"
+
+if ! git remote get-url origin >/dev/null 2>&1; then
+  echo "SAVED  $short $msg"
+  exit 0
+fi
+branch="$(git symbolic-ref --short -q HEAD)" || { echo "SAVED HERE, NOT SENT  $short: no branch is checked out"; exit 1; }
+if ! git fetch -q origin 2>/dev/null; then
+  echo "SAVED HERE, NOT SENT  $short: GitHub could not be reached. The next commit sends it."
+  exit 1
+fi
+if git rev-parse -q --verify "origin/$branch" >/dev/null && ! git merge-base --is-ancestor "origin/$branch" HEAD; then
+  # The other PC saved something first. Bring it in; this works with other threads' files open.
+  if ! git merge -q --no-edit "origin/$branch" >/dev/null 2>&1; then
+    git merge --abort >/dev/null 2>&1
+    echo "SAVED HERE, NOT SENT  $short: the other PC's changes could not be brought in while files here are half done. Run this again when the other threads have saved."
+    exit 1
+  fi
+fi
+if ! git push -q origin "$branch" 2>/dev/null; then
+  echo "SAVED HERE, NOT SENT  $short: GitHub refused it. The next commit tries again."
+  exit 1
+fi
+echo "SAVED AND SENT  $short $msg"

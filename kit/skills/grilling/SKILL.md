@@ -7,7 +7,7 @@ description: Use when the person asks to be grilled on an idea, or when work has
 
 Grilling changes nothing. Most asks need none of it: look, decide and build.
 
-Open by naming how many real decisions you see and a question budget, ten by default. When the budget is spent, say what is settled and offer a small trial of the open part rather than more questions. Ask one question a message, then wait. Keep the tree of decisions to yourself, and ask the question whose answer most changes what remains. Find facts on the PC yourself. A question is about a decision the person has to make, never about something you can look up. Decide names, layout and which setting does it yourself, and list each pick with the option you did not take. Ask only about what they would notice or care about, and anything on the stop list.
+Open by naming how many real decisions you see and a question budget, ten by default. When the budget is spent, say what is settled and offer a small trial of the open part rather than more questions. Ask one question a message, with the question tool, then wait. Keep the tree of decisions to yourself, and ask the question whose answer most changes what remains. Find facts on the PC yourself. A question is about a decision the person has to make, never about something you can look up. Decide names, layout and which setting does it yourself, and list each pick with the option you did not take. Ask only about what they would notice or care about, and anything on the stop list.
 
 Start from what they have already said. Never answer for them, bundle two decisions into one question, or ask a settled question again. Give your recommendation with each question. Explain an unfamiliar term with an example from their own setup.
 

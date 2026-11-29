@@ -16,7 +16,7 @@ Start a fresh agent and give it only:
 - what the person asked for, in their words;
 - the decision files that cover what changed;
 - the change itself: the commit in the project folder, and for anything outside it, the before and after;
-- the undo, as written in the kit's `changes.md`;
+- the undo, as written in the change's file in the kit's `changes/`;
 - how you checked it, as steps it can repeat;
 - this file, and the instruction to follow "If you are the reviewer".
 

@@ -26,7 +26,7 @@ Any change, start to finish: look, back up, make it, prove it, clean up, recap.
 ## When something is broken
 
 - **See it fail first.** Make the fault happen yourself, or have the person show you, and note what you did and what you saw. If it will not happen for you, say so, and ask when it last happened and what was running. Do not change a setting to see whether that helps.
-- **Ask what changed.** Look at `changes.md`, the project's history, and the dated facts in `rig.md` against what the PC says now. An app update or a driver update is a change.
+- **Ask what changed.** Look at the kit's `changes/`, the project's history, and the dated facts in `rig.md` against what the PC says now. An app update or a driver update is a change.
 - **Test one thing at a time**, and put each test back before the next.
 - **Say the cause in one sentence** and show what you saw that proves it. Then fix it, make the fault happen the same way again, and watch it not happen.
 
@@ -38,8 +38,8 @@ Do what the person would do to see it working, and look at the result. Prove it 
 
 Before any review and before anything is switched in:
 
-- A change to the PC or to an app's settings gets its line in the kit's `changes.md`: the date, what changed, the backup, how to undo it.
-- Commit the project folder. Look at what the commit holds first: no backup goes in, and no copy of an app's settings.
+- A change to the PC or to an app's settings gets its own file in the kit's `changes/`, written the way `changes/README.md` there says.
+- Commit inside the folder with the kit's commit script, naming only the files you changed: `bash ~/kit/bin/commit "what changed" <file>...`. Other threads work in the same folders at the same time. It saves only your files, leaves theirs alone, and sends the commit to GitHub when the folder has a remote. Never `git add` or `git commit` there yourself. Look at what you name first: no backup goes in, and no copy of an app's settings.
 
 ## Review
 

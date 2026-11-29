@@ -41,6 +41,8 @@ holds() {
   fi
 }
 
+export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
+
 copied_kit() {
   local dir="$WORK/$1"
   mkdir -p "$dir/home/.claude"
@@ -48,31 +50,28 @@ copied_kit() {
   export HOME="$dir/home"
   KIT="$HOME/kit"
   CORE="$HOME/.claude/CLAUDE.md"
+  MASTER="$KIT/core.md"
 }
 
+# The README's install: memory off, the kit's own history with its hooks, core.md copied where threads load it.
 new_kit() {
   copied_kit "$1"
-  mv "$KIT/core.md" "$CORE"
+  printf '{\n  "autoMemoryEnabled": false\n}\n' > "$HOME/.claude/settings.json"
+  (cd "$KIT" && git init -q && git config core.hooksPath bin/hooks && git add -A && git commit -qm "the kit" > /dev/null 2>&1)
+  bash "$KIT/bin/sync" > /dev/null
 }
 
 ready_kit() {
   new_kit "$1"
-  sed -i 's/^Setup: not done$/Setup: done 2026-01-01/' "$CORE"
+  sed -i 's/^Setup: not done$/Setup: done 2026-01-01/' "$MASTER"
+  git -C "$KIT" commit -qam "set up" > /dev/null 2>&1
 }
 
 new_kit fresh
 run bash "$KIT/bin/check"
 expect "check fails on a kit that is installed but was never set up" 1 "setup has not been run"
 holds "setup is the only thing a fresh install fails on" test "$(printf '%s\n' "$OUT" | grep -c '^FAIL')" = 1
-
-copied_kit notmoved
-run bash "$KIT/bin/check"
-expect "check fails when the core file was never put where threads load it" 1 "core.md is still in the kit and nothing is at"
-
-new_kit twocores
-cp "$CORE" "$KIT/core.md"
-run bash "$KIT/bin/check"
-expect "check fails when the core file was copied instead of moved" 1 "as well as at"
+holds "the install's first commit put core.md where threads load it" cmp -s "$MASTER" "$CORE"
 
 ready_kit good
 run bash "$KIT/bin/check"
@@ -82,49 +81,157 @@ ready_kit lostcore
 rm "$CORE"
 run bash "$KIT/bin/check"
 expect "check fails when the file every thread loads is gone" 1 "no thread is told how to work"
+run bash "$KIT/bin/sync"
+expect "sync puts the loaded file back" 0 "SYNCED"
+run bash "$KIT/bin/check"
+expect "check passes once sync has put it back" 0 "check passed"
+
+ready_kit drift
+printf '\nAn edit made by hand.\n' >> "$CORE"
+run bash "$KIT/bin/check"
+expect "check fails when the loaded file has drifted from core.md" 1 "is not the same as core.md"
+run bash "$KIT/bin/sync"
+expect "sync replaces a drifted file and says where the old one went" 0 "archive/replaced/"
+holds "the drifted file is kept, not lost" grep -rqF "An edit made by hand." "$KIT/archive/replaced"
+holds "the kit's history leaves the kept copy out" git -C "$KIT" check-ignore -q archive/replaced/x-CLAUDE.md
+
+ready_kit hookcommit
+printf '\nA new rule.\n' >> "$MASTER"
+run bash -c 'cd "$1" && bash bin/commit "a new rule" core.md' _ "$KIT"
+expect "commit saves a change to core.md" 0 "SAVED"
+holds "a commit to core.md updates the loaded file" grep -qF "A new rule." "$CORE"
 
 ready_kit foreigncore
-printf '# My notes\n\nAlways answer in French.\n' > "$CORE"
+printf '# My notes\n\nAlways answer in French.\n' > "$MASTER"
 run bash "$KIT/bin/check"
-expect "check fails when that file is not the kit's" 1 'it has no section called "How I work" "The words"'
+expect "check fails when core.md is not the kit's" 1 'it has no section called "How I work" "The words"'
 
 ready_kit lookalike
-printf 'Setup: done later\n\n## The words I avoid\n' > "$CORE"
+printf 'Setup: done later\n\n## The words I avoid\n' > "$MASTER"
 run bash "$KIT/bin/check"
-expect "check fails a file whose headings only start like the kit's" 1 'it has no section called "How I work" "The words"'
+expect "check fails a core.md whose headings only start like the kit's" 1 'it has no section called "How I work" "The words"'
 
 ready_kit lostsection
-sed -i 's/^## Recap$/## Reports/' "$CORE"
+sed -i 's/^## Recap$/## Reports/' "$MASTER"
+bash "$KIT/bin/sync" > /dev/null
 run bash "$KIT/bin/check"
-expect "check names the one section a core file has lost" 1 'it has no section called "Recap".'
+expect "check names the one section core.md has lost" 1 'it has no section called "Recap".'
 
 ready_kit crlf
-sed -i 's/$/\r/' "$CORE"
+sed -i 's/$/\r/' "$MASTER" "$CORE"
 run bash "$KIT/bin/check"
-expect "check passes a core file saved with Windows line endings" 0 "check passed"
+expect "check passes core files saved with Windows line endings" 0 "check passed"
+sed -i 's/\r$//' "$CORE"
+run bash "$KIT/bin/check"
+expect "check counts a copy that differs only in line endings as the same" 0 "check passed"
 
 ready_kit elsewhere
 mv "$KIT" "$HOME/my-kit"
 run bash "$HOME/my-kit/bin/check"
 expect "check fails a kit that is not the folder kit in the home folder" 1 "Move it there"
 
-mkdir -p "$WORK/my home & co/.claude"
-cp -R "$REPO/kit" "$WORK/my home & co/kit"
-export HOME="$WORK/my home & co"
-KIT="$HOME/kit"
-CORE="$HOME/.claude/CLAUDE.md"
-mv "$KIT/core.md" "$CORE"
-sed -i 's/^Setup: not done$/Setup: done 2026-01-01/' "$CORE"
+ready_kit "my home & co"
 run bash "$KIT/bin/check"
 expect "check passes when the home folder's name has a space and an ampersand" 0 "check passed"
 
+ready_kit nohooks
+git -C "$KIT" config --unset core.hooksPath
+run bash "$KIT/bin/check"
+expect "check fails when the kit's hooks are off" 1 "hooks are off"
+
+ready_kit nohistory
+rm -rf "$KIT/.git"
+run bash "$KIT/bin/check"
+expect "check fails a kit with no history of its own" 1 "no history of its own"
+
+ready_kit loosebin
+printf '#!/usr/bin/env bash\necho hi\n' > "$KIT/bin/helper"
+run bash "$KIT/bin/check"
+expect "check fails a script in bin that was never committed" 1 "bin/helper is not in the kit's history"
+
+ready_kit ignoredbin
+git -C "$KIT" config core.ignorecase true
+holds "the shipped .gitignore does not hide bin/live where case is ignored, as on Windows" bash -c '! git -C "$1" check-ignore -q bin/live' _ "$KIT"
+printf 'LIVE\n' > "$KIT/.gitignore"
+printf '#!/usr/bin/env bash\n' > "$KIT/bin/live"
+run bash "$KIT/bin/check"
+expect "check fails a script in bin that .gitignore hides" 1 "bin/live is not in the kit's history"
+
+ready_kit oldlog
+printf '# Changes to the PC\n\n## A change from an older thread\n' > "$KIT/changes.md"
+run bash "$KIT/bin/check"
+expect "check fails when an older thread writes to changes.md again" 1 "changes.md is back"
+
+ready_kit nomemorysetting
+rm "$HOME/.claude/settings.json"
+run bash "$KIT/bin/check"
+expect "check fails when there is no settings file to turn memory off" 1 "memory is on"
+
+ready_kit memoryon
+printf '{ "autoMemoryEnabled": true }\n' > "$HOME/.claude/settings.json"
+run bash "$KIT/bin/check"
+expect "check fails when Claude Code's own memory is on" 1 "memory is on"
+
+ready_kit commit
+cd "$KIT"
+printf '\nHalf done by another thread.\n' >> rig.md
+printf '\n- Another | %s | staged by another thread\n' "$WORK" >> projects.md
+git add projects.md
+printf '# A change\n' > changes/2026-01-01-a-change.md
+run bash bin/commit "a change" changes/2026-01-01-a-change.md
+expect "commit saves the one file it is given" 0 "SAVED"
+holds "the commit holds only that file" test "$(git show --name-only --format= HEAD)" = "changes/2026-01-01-a-change.md"
+holds "another thread's unsaved file stays unsaved" test "$(git diff --name-only)" = "rig.md"
+holds "another thread's staged file stays staged, and nothing else is" test "$(git diff --cached --name-only)" = "projects.md"
+run bash bin/commit "again" changes/2026-01-01-a-change.md
+expect "commit refuses when nothing changed" 2 "nothing changed"
+mkdir -p backups && printf 'stream key\n' > backups/settings.json
+run bash bin/commit "backup" backups/settings.json
+expect "commit refuses a file the history leaves out" 2 "left out of the history"
+run bash bin/commit "no files"
+expect "commit refuses without files" 2 "usage"
+cd "$REPO"
+
+ready_kit twopcs
+git init -q --bare "$WORK/twopcs/github.git"
+BRANCH="$(git -C "$KIT" symbolic-ref --short HEAD)"
+git -C "$KIT" remote add origin "$WORK/twopcs/github.git"
+git -C "$KIT" push -q origin "$BRANCH"
+PC1_HOME="$HOME"
+PC2_HOME="$WORK/twopcs/pc2"
+mkdir -p "$PC2_HOME/.claude"
+git clone -q "$WORK/twopcs/github.git" "$PC2_HOME/kit"
+git -C "$PC2_HOME/kit" config core.hooksPath bin/hooks
+HOME="$PC2_HOME" bash "$PC2_HOME/kit/bin/sync" > /dev/null
+cd "$KIT"
+printf '\nA rule made on the first PC.\n' >> core.md
+run bash bin/commit "a rule" core.md
+expect "commit sends to GitHub when the kit has a remote" 0 "SAVED AND SENT"
+cd "$PC2_HOME/kit"
+HOME="$PC2_HOME" git pull -q origin "$BRANCH"
+holds "a pull on the other PC updates the file its threads load" grep -qF "A rule made on the first PC." "$PC2_HOME/.claude/CLAUDE.md"
+holds "a loaded file that was only out of date is not kept as an edit" test ! -d "$PC2_HOME/kit/archive/replaced"
+printf '\nA decision from the second PC.\n' >> decisions/README.md
+HOME="$PC2_HOME" run bash bin/commit "from pc2" decisions/README.md
+expect "the second PC sends its own commit" 0 "SAVED AND SENT"
+cd "$KIT"
+printf '\nStill being written here.\n' >> rig.md
+printf '# Another change\n' > changes/2026-01-02-another.md
+run bash bin/commit "another" changes/2026-01-02-another.md
+expect "commit brings in the other PC's work and sends, with another thread's file open" 0 "SAVED AND SENT"
+holds "the other PC's decision arrived" grep -qF "A decision from the second PC." decisions/README.md
+holds "the half-written file is still unsaved" test "$(git diff --name-only)" = "rig.md"
+holds "GitHub has both PCs' work" git -C "$WORK/twopcs/github.git" cat-file -e "$BRANCH:changes/2026-01-02-another.md"
+cd "$REPO"
+HOME="$PC1_HOME"
+
 ready_kit big
-for _ in $(seq 1 1050); do printf 'word '; done >> "$CORE"
+for _ in $(seq 1 1050); do printf 'word '; done >> "$MASTER"
 run bash "$KIT/bin/check"
 expect "check fails a core file over its limit" 1 "the limit is 1000"
 
 ready_kit pointer
-printf '\nRead `~/kit/skills/gone/SKILL.md` first.\n' >> "$CORE"
+printf '\nRead `~/kit/skills/gone/SKILL.md` first.\n' >> "$MASTER"
 run bash "$KIT/bin/check"
 expect "check fails a pointer in the core file to a file that is not there" 1 "points to skills/gone/SKILL.md"
 

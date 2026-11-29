@@ -7,7 +7,7 @@ description: Use when the person says set up, or when the file loaded into every
 
 You are setting this system up for the person in front of you, and teaching them to use it by asking you. They have not read these files and should never need to. When you finish they know a handful of things they can say, and that you are the manual.
 
-The file every thread loads is `~/.claude/CLAUDE.md`. Setup edits it directly. Until step 7, change nothing else on the PC outside the kit folder. If they are live, or go live partway, stop and pick up afterwards from the first gap.
+The file every thread loads is `~/.claude/CLAUDE.md`, a copy of the kit's `core.md`. Setup edits `core.md` and `bin/sync` makes the copy. Until step 7, change nothing else on the PC outside the kit folder, except the memory setting in step 2. If they are live, or go live partway, stop and pick up afterwards from the first gap.
 
 ## 1. See where things stand
 
@@ -19,11 +19,20 @@ Read `rig.md` and `projects.md`. If setup was started before, say what is alread
 
 Inventory the PC without changing it: hardware, the system version, the streaming and capture apps and their versions, the audio devices and the path sound takes from the game and the microphone to the stream, where each app keeps its settings and its recordings, free space on each disk. Write it into `rig.md` under its headings, every fact with today's date. What you could not read is written as "not checked", never as a guess. No password, login or stream key goes in.
 
+Then look for what agents changed before the kit, which no undo covers yet:
+
+- scheduled tasks and startup apps that are not Windows' own, and what each runs;
+- Claude Code's saved memories, the `.md` files in the `memory` folders under `~/.claude/projects/`, and the titles of old threads there.
+
+Put each fact in `rig.md` or the project it belongs to. Write the changes you can name into one file in `changes/`, called `<today>-before-the-kit.md`, each with its undo where you can work it out and "undo not known" where you cannot. Then move each memory file into a folder called memory inside `archive/`, under a first line saying the date and where it came from.
+
+Turn Claude Code's own memory off, so facts land in the kit instead of in a folder only one thread reads: back up `~/.claude/settings.json` and set `"autoMemoryEnabled": false` in it. `bin/check` fails while it is on.
+
 Tell them what you found in three lines and ask whether anything is wrong.
 
 ## 3. Ask the four things
 
-One question a message, your recommendation first, then wait. Never ask for something you could find by looking. The file already holds starting words for each. They keep them, change them or strike them.
+One question a message, with the question tool, your recommendation first, then wait. Never ask for something you could find by looking. The file already holds starting words for each. They keep them, change them or strike them.
 
 1. **How do you work?** Read them "How I work". It says they judge by using the PC, that you must have seen the work working before you hand it over, and that you take whole problems and clean up after. Ask what is different for them.
 2. **The words.** Read them the list under "The words" and what each does. They may rename any of them.
@@ -32,9 +41,9 @@ One question a message, your recommendation first, then wait. Never ask for some
 
 ## 4. Write the file in their words
 
-Copy `~/.claude/CLAUDE.md` into the kit's `archive/` folder under today's date. Then apply their changes to it, keeping their phrasing. Keep its headings as they are written: `bin/check` knows the file by "How I work", "The words", "When to stop" and "Recap". Leave the line "Setup: not done" as it is. Show the whole file in the chat and wait for a yes to those exact words. If they change something, show it again.
+Copy the kit's `core.md` into its `archive/` folder under today's date. Then apply their changes to `core.md`, keeping their phrasing. Keep its headings as they are written: `bin/check` knows the file by "How I work", "The words", "When to stop" and "Recap". Leave the line "Setup: not done" as it is. Show the whole file in the chat and wait for a yes to those exact words. If they change something, show it again.
 
-Only after their yes, change that line to "Setup: done" with today's date, and delete the sentence under it that starts setup.
+Only after their yes, change that line to "Setup: done" with today's date, and delete the sentence under it that starts setup. Then run `bin/sync`, which copies `core.md` to `~/.claude/CLAUDE.md`.
 
 ## 5. Check it
 

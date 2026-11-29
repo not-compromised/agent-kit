@@ -6,6 +6,7 @@ if [ -z "${HOME:-}" ]; then
   exit 2
 fi
 CORE="$HOME/.claude/CLAUDE.md"
+MASTER="$KIT/core.md"
 
 fails=0
 cannots=0
@@ -32,8 +33,8 @@ words_in() {
 is_pointer() {
   case "$1" in *'<'* | *'>'* | *'*'* | *'{'*) return 1 ;; esac
   case "$1" in
-    rig.md | projects.md | changes.md | CLAUDE.md | START-HERE.md) return 0 ;;
-    skills/* | bin/* | decisions/* | topics/* | archive/* | notes/*) return 0 ;;
+    rig.md | projects.md | changes.md | CLAUDE.md | START-HERE.md | core.md | changes) return 0 ;;
+    skills/* | bin/* | changes/* | decisions/* | topics/* | archive/* | notes/*) return 0 ;;
   esac
   return 1
 }
@@ -79,14 +80,14 @@ check_size() {
 missing_sections() {
   local heading
   for heading in "How I work" "The words" "When to stop" "Recap"; do
-    tr -d '\r' < "$CORE" | grep -qx "## $heading" || printf ' "%s"' "$heading"
+    tr -d '\r' < "$MASTER" | grep -qx "## $heading" || printf ' "%s"' "$heading"
   done
 }
 
 core_cap="$(limit core_words)" || cannot "bin/limits has no number for core_words"
 project_cap="$(limit project_words)" || cannot "bin/limits has no number for project_words"
 
-for required in CLAUDE.md projects.md; do
+for required in CLAUDE.md projects.md core.md; do
   if [ ! -f "$KIT/$required" ] || [ ! -r "$KIT/$required" ]; then
     cannot "$required is missing from the kit or cannot be read"
   fi
@@ -103,32 +104,57 @@ else
   fail "this kit is at $KIT, but every pointer to it says ~/kit, the folder kit in the home folder. Move it there."
 fi
 
-if [ ! -e "$CORE" ]; then
-  if [ -e "$KIT/core.md" ]; then
-    fail "core.md is still in the kit and nothing is at $CORE, so no thread is told how to work. Move it there."
-  else
-    fail "nothing is at $CORE, so no thread is told how to work. Put back the newest copy from the kit's archive folder."
+if [ -n "$(missing_sections)" ]; then
+  fail "core.md, the master copy of the file every thread loads, is not the kit's: it has no section called$(missing_sections)."
+else
+  ok "core.md is the kit's"
+  if ! grep -q '^Setup: done' "$MASTER"; then
+    fail "setup has not been run: core.md does not say 'Setup: done'. Say: set up."
   fi
+  check_size "$MASTER" "$core_cap"
+  check_pointers "$MASTER" "$KIT"
+fi
+
+if [ ! -e "$CORE" ]; then
+  fail "nothing is at $CORE, so no thread is told how to work. Run bin/sync, which copies core.md there."
 elif [ ! -f "$CORE" ] || [ ! -r "$CORE" ]; then
   cannot "$CORE cannot be read"
-elif [ -n "$(missing_sections)" ]; then
-  fail "$CORE is not the kit's file: it has no section called$(missing_sections)."
+elif [ "$(tr -d '\r' < "$CORE")" != "$(tr -d '\r' < "$MASTER")" ]; then
+  fail "$CORE is not the same as core.md, its master copy. If someone changed it by hand with the person's yes, make the same change in core.md. Then run bin/sync."
 else
-  ok "$CORE is in place"
-  if [ -e "$KIT/core.md" ]; then
-    fail "core.md is in the kit as well as at $CORE. Threads load only the second. Move the kit's one into its archive folder."
+  ok "$CORE matches core.md"
+fi
+
+top="$(git -C "$KIT" rev-parse --show-toplevel 2>/dev/null)" && top="$(cd "$top" 2>/dev/null && pwd -P)"
+if [ "${top:-}" != "$KIT" ]; then
+  fail "the kit has no history of its own. In it, run git init and commit everything."
+else
+  if [ "$(git -C "$KIT" config core.hooksPath)" = "bin/hooks" ]; then
+    ok "the kit's hooks keep $CORE up to date"
+  else
+    fail "the kit's hooks are off, so a commit or a pull does not update $CORE. In the kit, run: git config core.hooksPath bin/hooks"
   fi
-  if ! grep -q '^Setup: done' "$CORE"; then
-    fail "setup has not been run: $CORE does not say 'Setup: done'. Say: set up."
-  fi
-  check_size "$CORE" "$core_cap"
-  check_pointers "$CORE" "$KIT"
+  while IFS= read -r loose; do
+    [ -n "$loose" ] && fail "$loose is not in the kit's history, so the other PC and a fresh copy do not have it. Commit it, and if .gitignore leaves it out, fix .gitignore."
+  done <<< "$(git -C "$KIT" ls-files --others -- bin)"
+fi
+
+if [ ! -r "$HOME/.claude/settings.json" ]; then
+  fail "there is no $HOME/.claude/settings.json, so Claude Code's own memory is on. Make it with: { \"autoMemoryEnabled\": false }"
+elif tr -d '\r' < "$HOME/.claude/settings.json" | grep -Eq '"autoMemoryEnabled"[[:space:]]*:[[:space:]]*false'; then
+  ok "Claude Code's own memory is off, so facts go into the kit"
+else
+  fail "Claude Code's own memory is on: what it saves reaches only threads in one folder, never the kit. Set \"autoMemoryEnabled\": false in $HOME/.claude/settings.json."
+fi
+
+if [ -e "$KIT/changes.md" ]; then
+  fail "changes.md is back: an older thread wrote to it. Move each of its entries into a file of its own in changes/, the way changes/README.md says, and remove changes.md."
 fi
 
 check_size "$KIT/CLAUDE.md" "$project_cap"
 
 for file in "$KIT"/CLAUDE.md "$KIT"/START-HERE.md "$KIT"/rig.md \
-  "$KIT"/projects.md "$KIT"/changes.md "$KIT"/decisions/README.md \
+  "$KIT"/projects.md "$KIT"/changes/README.md "$KIT"/decisions/README.md \
   "$KIT"/skills/*/SKILL.md "$KIT"/topics/*.md; do
   [ -e "$file" ] && check_pointers "$file" "$KIT"
 done
