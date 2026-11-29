@@ -233,28 +233,56 @@ printf '\nSecond hand edit.\n' >> "$CORE"
 bash "$KIT/bin/sync" > /dev/null
 holds "two hand edits replaced in the same second both stay in the archive" test "$(grep -rlF "hand edit." "$KIT/archive/replaced" | wc -l)" = 2
 
-ready_kit locked
+ready_kit leftoverlock
 mkdir "$(git -C "$KIT" rev-parse --absolute-git-dir)/kit-sync.lock"
 sleep 300 & HOLDER=$!
 printf '%s\n' "$HOLDER" > "$(git -C "$KIT" rev-parse --absolute-git-dir)/kit-sync.lock/pid"
-printf '\nA hand edit while another sync runs.\n' >> "$CORE"
+printf '\nA hand edit.\n' >> "$CORE"
 run bash "$KIT/bin/sync"
-expect "sync waits for another sync and then gives up without touching the file" 2 "another sync is still running"
-holds "the loaded file was left alone" grep -qF "A hand edit while another sync runs." "$CORE"
+expect "a lock folder left by an older version of sync changes nothing" 0 "SYNCED"
 kill "$HOLDER" 2>/dev/null
 
-ready_kit stalelock
-mkdir "$(git -C "$KIT" rev-parse --absolute-git-dir)/kit-sync.lock"
-printf '999999\n' > "$(git -C "$KIT" rev-parse --absolute-git-dir)/kit-sync.lock/pid"
-printf '\nA hand edit.\n' >> "$CORE"
-run bash "$KIT/bin/sync"
-expect "sync clears a lock whose owner is gone, and goes ahead" 0 "SYNCED"
+ready_kit latesync
+# A sync that read the rules, then stalled while a newer commit was synced, finishes last.
+mkdir -p "$WORK/latesync/bin"
+cat > "$WORK/latesync/bin/git" <<STALL
+#!/usr/bin/env bash
+if [[ "\$*" == *"show HEAD:core.md"* ]] && [ ! -e "$WORK/latesync/done" ]; then
+  "$(command -v git)" "\$@"; rc=\$?
+  touch "$WORK/latesync/read"
+  until [ -e "$WORK/latesync/go" ]; do sleep 0.05; done
+  touch "$WORK/latesync/done"
+  exit \$rc
+fi
+exec "$(command -v git)" "\$@"
+STALL
+chmod +x "$WORK/latesync/bin/git"
+cd "$KIT"
+printf '\nAn older rule.\n' >> core.md
+git -c core.hooksPath=/dev/null commit -qm older core.md > /dev/null 2>&1
+PATH="$WORK/latesync/bin:$PATH" bash bin/sync > "$WORK/latesync/out" 2>&1 & LATE=$!
+for _ in $(seq 1 200); do [ -e "$WORK/latesync/read" ] && break; sleep 0.05; done
+printf '\nA newer rule.\n' >> core.md
+git commit -qm newer core.md > /dev/null 2>&1
+holds "the newer commit's own sync loaded the newer rule" grep -qF "A newer rule." "$CORE"
+touch "$WORK/latesync/go"
+wait "$LATE"
+cd "$REPO"
+holds "a sync that read older rules and finished last still leaves the newest rules loaded" cmp -s "$CORE" <(git -C "$KIT" show HEAD:core.md)
 
-ready_kit ownerless
-mkdir "$(git -C "$KIT" rev-parse --absolute-git-dir)/kit-sync.lock"
-printf '\nA hand edit.\n' >> "$CORE"
-run bash "$KIT/bin/sync"
-expect "sync clears a lock that never got an owner, and goes ahead" 0 "SYNCED"
+ready_kit manysyncs
+cd "$KIT"
+for n in 1 2 3 4 5 6; do
+  printf '\nRule %s.\n' "$n" >> core.md
+  git commit -qm "rule $n" core.md > /dev/null 2>&1 &
+  for _ in 1 2 3 4; do bash bin/sync --quiet > /dev/null 2>&1 & done
+  wait
+done
+for _ in 1 2 3 4 5 6 7 8; do bash bin/sync --quiet > /dev/null 2>&1 & done
+wait
+cd "$REPO"
+holds "after many syncs at once, the loaded file is the newest committed core.md" cmp -s "$CORE" <(git -C "$KIT" show HEAD:core.md)
+holds "and syncs that overlapped kept nothing as a hand edit" test ! -e "$KIT/archive/replaced"
 
 ready_kit hookdir
 rm "$KIT/bin/hooks/post-merge" && mkdir "$KIT/bin/hooks/post-merge"
@@ -340,6 +368,35 @@ holds "the local file outside the history is untouched" grep -qF "kept here, out
 cd "$REPO"
 cd "$REPO"
 HOME="$PC1_HOME"
+
+ready_kit send
+git init -q --bare "$WORK/send/github.git"
+BRANCH="$(git -C "$KIT" symbolic-ref --short HEAD)"
+cd "$KIT"
+run bash bin/commit --send
+expect "commit --send says so when the folder has no GitHub copy" 1 "no GitHub copy"
+run bash bin/commit --send core.md
+expect "commit --send refuses anything after it" 2 "takes nothing else"
+git remote add origin "$WORK/send/missing.git"
+printf '# Made while offline\n' > changes/2026-01-08-offline.md
+run bash bin/commit "offline" changes/2026-01-08-offline.md
+expect "commit saves here when GitHub cannot be reached" 1 "SAVED HERE, NOT SENT"
+git remote set-url origin "$WORK/send/github.git"
+run bash bin/commit --send
+expect "commit --send sends what was saved while offline" 0 "SENT"
+holds "GitHub has the commit made offline" git -C "$WORK/send/github.git" cat-file -e "$BRANCH:changes/2026-01-08-offline.md"
+SEND_PC2="$WORK/send/pc2"
+mkdir -p "$SEND_PC2/.claude"
+git clone -q "$WORK/send/github.git" "$SEND_PC2/kit"
+git -C "$SEND_PC2/kit" config core.hooksPath bin/hooks
+printf '\nA rule sent from the first PC.\n' >> core.md
+run bash bin/commit "rule" core.md
+cd "$SEND_PC2/kit"
+HOME="$SEND_PC2" run bash bin/commit --send
+expect "commit --send on a PC with nothing new brings in GitHub's work" 0 "SENT"
+holds "it takes GitHub's work as it is, with no merge commit" test "$(git rev-parse HEAD)" = "$(git -C "$WORK/send/github.git" rev-parse "$BRANCH")"
+holds "and the rules its threads load are the new ones" grep -qF "A rule sent from the first PC." "$SEND_PC2/.claude/CLAUDE.md"
+cd "$REPO"
 
 ready_kit big
 for _ in $(seq 1 1050); do printf 'word '; done >> "$MASTER"

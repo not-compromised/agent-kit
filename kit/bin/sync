@@ -12,58 +12,45 @@ KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)" || { echo "NOT SYNCED 
 [ -n "${HOME:-}" ] || { echo "NOT SYNCED  the home folder is not known here"; exit 2; }
 CORE="$HOME/.claude/CLAUDE.md"
 [ -d "$HOME/.claude" ] || { echo "NOT SYNCED  $HOME/.claude is not there: Claude Code has not run for this user"; exit 2; }
-# One sync at a time, from reading the committed rules to replacing the loaded file, so an older
-# sync can never finish after a newer one. The lock names its owner; a lock whose owner has died is
-# cleared, and a sync that still cannot get it after ten seconds gives up without touching anything.
-lock="$(git -C "$KIT" rev-parse --absolute-git-dir 2>/dev/null)/kit-sync.lock"
-[ "$lock" != "/kit-sync.lock" ] || { echo "NOT SYNCED  the kit has no history"; exit 2; }
-# A sync claims the lock by renaming its own folder, with its PID already inside, into place: one
-# step, so there is never a lock without an owner. A lock whose owner has died is moved aside, and
-# removed only if its owner is still dead once it has been moved.
-mine="$lock.$$"
-rm -rf "$mine"
-mkdir "$mine" && echo "$$" > "$mine/pid" || { echo "NOT SYNCED  could not make a lock"; exit 2; }
-got=""
-for _ in $(seq 1 100); do
-  if mv -T "$mine" "$lock" 2>/dev/null; then got=1; break; fi
-  owner="$(cat "$lock/pid" 2>/dev/null)"
-  if [ -z "$owner" ] || ! kill -0 "$owner" 2>/dev/null; then
-    dead="$lock.dead.$$"
-    if mv -T "$lock" "$dead" 2>/dev/null; then
-      owner="$(cat "$dead/pid" 2>/dev/null)"
-      if [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null; then mv -T "$dead" "$lock" 2>/dev/null; else rm -rf "$dead"; fi
-    fi
-    continue
-  fi
-  sleep 0.1
-done
-[ -n "$got" ] || rm -rf "$mine"
-[ -n "$got" ] || { echo "NOT SYNCED  another sync is still running"; exit 2; }
-tmp="$CORE.$$.new"
-release_lock() { [ "$(cat "$lock/pid" 2>/dev/null)" = "$$" ] && rm -f "$lock/pid" && rmdir "$lock" 2>/dev/null; }
-trap 'rm -f "$tmp"; release_lock' EXIT
-git -C "$KIT" show HEAD:core.md > "$tmp" 2>/dev/null || { echo "NOT SYNCED  the kit has no committed core.md"; exit 2; }
 
-if [ -f "$CORE" ] && [ "$(tr -d '\r' < "$CORE")" = "$(tr -d '\r' < "$tmp")" ]; then
-  [ -n "$quiet" ] || echo "ok    $CORE already matches the kit's core.md"
-  exit 0
-fi
-# A loaded file that matches an earlier committed core.md was only out of date. Anything else was
-# edited by hand, so it is kept.
+# Several syncs can run at once, and an older one could finish after a newer one. There is no
+# lock: Git for Windows has no flock, and a lock left by a sync that died cannot be cleared safely.
+# Instead every sync checks its own work. After it writes, it reads the committed core.md again
+# and writes again if the loaded file no longer matches. The last sync to write is always the last
+# to check, so once they have all finished the loaded file is the newest committed core.md.
+tmp="$CORE.$$.new"
+trap 'rm -f "$tmp"' EXIT
+same() { [ -f "$CORE" ] && [ "$(tr -d '\r' < "$CORE")" = "$(tr -d '\r' < "$tmp")" ]; }
+wrote=""
 keep=""
-if [ -f "$CORE" ]; then
-  by_hand=1
-  loaded="$(git -C "$KIT" hash-object --path=core.md "$CORE" 2>/dev/null)"
-  if [ -n "$loaded" ]; then
-    for commit in $(git -C "$KIT" log --format=%H -n 50 -- core.md 2>/dev/null); do
-      [ "$(git -C "$KIT" rev-parse -q --verify "$commit:core.md" 2>/dev/null)" = "$loaded" ] && { by_hand=""; break; }
-    done
+for try in 1 2 3 4 5; do
+  git -C "$KIT" show HEAD:core.md > "$tmp" 2>/dev/null || { echo "NOT SYNCED  the kit has no committed core.md"; exit 2; }
+  if same; then
+    if [ -n "$wrote" ]; then
+      echo "SYNCED  $CORE now matches the kit's core.md${keep:+ (the old one is in ${keep#"$KIT/"})}. New threads load it."
+    else
+      [ -n "$quiet" ] || echo "ok    $CORE already matches the kit's core.md"
+    fi
+    exit 0
   fi
-  if [ -n "$by_hand" ]; then
-    mkdir -p "$KIT/archive/replaced" || { echo "NOT SYNCED  could not make archive/replaced"; exit 2; }
-    keep="$KIT/archive/replaced/$(date +%Y-%m-%d-%H%M%S)-$$-CLAUDE.md"
-    cp "$CORE" "$keep" || { echo "NOT SYNCED  could not keep a copy of the old $CORE"; exit 2; }
+  # A loaded file that matches an earlier committed core.md was only out of date. Anything else was
+  # edited by hand, so it is kept.
+  if [ -f "$CORE" ]; then
+    by_hand=1
+    loaded="$(git -C "$KIT" hash-object --path=core.md "$CORE" 2>/dev/null)"
+    if [ -n "$loaded" ]; then
+      for commit in $(git -C "$KIT" log --format=%H -n 50 -- core.md 2>/dev/null); do
+        [ "$(git -C "$KIT" rev-parse -q --verify "$commit:core.md" 2>/dev/null)" = "$loaded" ] && { by_hand=""; break; }
+      done
+    fi
+    if [ -n "$by_hand" ]; then
+      mkdir -p "$KIT/archive/replaced" || { echo "NOT SYNCED  could not make archive/replaced"; exit 2; }
+      keep="$KIT/archive/replaced/$(date +%Y-%m-%d-%H%M%S)-$$-$try-CLAUDE.md"
+      cp "$CORE" "$keep" || { echo "NOT SYNCED  could not keep a copy of the old $CORE"; exit 2; }
+    fi
   fi
-fi
-mv -f "$tmp" "$CORE" || { echo "NOT SYNCED  could not write $CORE"; exit 2; }
-echo "SYNCED  $CORE now matches the kit's core.md${keep:+ (the old one is in ${keep#"$KIT/"})}. New threads load it."
+  mv -f "$tmp" "$CORE" || { echo "NOT SYNCED  could not write $CORE"; exit 2; }
+  wrote=1
+done
+echo "NOT SYNCED  the kit's rules kept changing while this ran. Run bin/sync again."
+exit 2

@@ -2,6 +2,7 @@
 # Save your own files in this folder's history, then send them to GitHub when the folder has one.
 #
 #   bash ~/kit/bin/commit "what changed" <file> [<file>...]
+#   bash ~/kit/bin/commit --send      (saves nothing; sends what is already saved)
 #
 # Run it inside the folder whose history it is: the kit, or a project. Several threads work in
 # the same folders at once, so it commits only the files you name. Another thread's half-done
@@ -11,10 +12,16 @@
 #                  Exit 1: saved on this PC only; the line says why it was not sent.
 #                  Exit 2: nothing saved.
 set -u
+send_only=""
+if [ "${1:-}" = "--send" ]; then
+  [ "$#" -eq 1 ] || { echo "NOT SAVED  commit --send takes nothing else: it sends what is already saved"; exit 2; }
+  send_only=1
+  set -- ""
+fi
 msg="${1:-}"
 [ "$#" -gt 0 ] && shift
-if [ -z "$msg" ] || [ "$#" -eq 0 ]; then
-  echo "NOT SAVED  usage: commit \"what changed\" <file> [<file>...]"
+if [ -z "$send_only" ] && { [ -z "$msg" ] || [ "$#" -eq 0 ]; }; then
+  echo "NOT SAVED  usage: commit \"what changed\" <file> [<file>...], or commit --send"
   exit 2
 fi
 top="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "NOT SAVED  this folder has no history (it is not a git repository)"; exit 2; }
@@ -38,7 +45,11 @@ idx="$(mktemp "${TMPDIR:-/tmp}/kit-commit-index.XXXXXX")" || { echo "NOT SAVED  
 trap 'rm -f "$idx"' EXIT
 
 saved=""
+if [ -n "$send_only" ]; then
+  saved="$(git rev-parse -q --verify HEAD)" || { echo "NOT SENT  nothing is saved in this folder yet"; exit 2; }
+fi
 for _ in 1 2 3; do
+  [ -n "$send_only" ] && break
   base="$(git rev-parse -q --verify HEAD)"
   rm -f "$idx"
   if [ -n "$base" ]; then
@@ -64,7 +75,9 @@ done
 # The shared index learns only about the files this commit changed, so `git status` shows them as
 # saved. A named file the commit left alone keeps whatever another thread staged for it. A rename
 # counts as two paths, so the old name does not linger.
-if [ -n "$base" ]; then
+if [ -n "$send_only" ]; then
+  changed=()
+elif [ -n "$base" ]; then
   mapfile -d '' changed < <(git diff --no-renames --name-only -z "$base" "$saved" -- "$@")
 else
   mapfile -d '' changed < <(git diff-tree --root --no-renames --no-commit-id --name-only -r -z "$saved")
@@ -72,10 +85,11 @@ fi
 [ "${#changed[@]}" -gt 0 ] && git --literal-pathspecs reset -q "$saved" -- "${changed[@]}" 2>/dev/null
 sync_core() { [ -x "$top/bin/sync" ] && [ "$(git config core.hooksPath)" = "bin/hooks" ] && bash "$top/bin/sync" --quiet; }
 # A commit made this way runs no hooks, so do what the post-commit hook would.
-sync_core
+[ -n "$send_only" ] || sync_core
 short="$(git rev-parse --short "$saved")"
 
 if ! git remote get-url origin >/dev/null 2>&1; then
+  [ -n "$send_only" ] && { echo "NOT SENT  $short: this folder has no GitHub copy (no remote called origin)"; exit 1; }
   echo "SAVED  $short $msg"
   exit 0
 fi
@@ -91,13 +105,18 @@ if [ -n "$theirs" ] && ! git merge-base --is-ancestor "$theirs" HEAD; then
   # the repository's, so work from the top of the folder.
   cd "$top" || exit 1
   head_now="$(git rev-parse HEAD)"
-  if ! out="$(git merge-tree --write-tree "$head_now" "$theirs" 2>/dev/null)"; then
-    echo "SAVED HERE, NOT SENT  $short: the other PC changed the same lines as this one. Bring its work in by hand."
-    exit 1
+  if git merge-base --is-ancestor "$head_now" "$theirs"; then
+    # Nothing here is new to GitHub (only with --send): take the other PC's work as it is.
+    merged="$theirs"
+  else
+    if ! out="$(git merge-tree --write-tree "$head_now" "$theirs" 2>/dev/null)"; then
+      echo "SAVED HERE, NOT SENT  $short: the other PC changed the same lines as this one. Bring its work in by hand."
+      exit 1
+    fi
+    tree="${out%%$'\n'*}"
+    merged="$(git commit-tree "$tree" -p "$head_now" -p "$theirs" -m "Bring in the other PC's work")" ||
+      { echo "SAVED HERE, NOT SENT  $short: could not make the merge"; exit 1; }
   fi
-  tree="${out%%$'\n'*}"
-  merged="$(git commit-tree "$tree" -p "$head_now" -p "$theirs" -m "Bring in the other PC's work")" ||
-    { echo "SAVED HERE, NOT SENT  $short: could not make the merge"; exit 1; }
   mapfile -d '' incoming < <(git diff --no-renames --name-only -z "$head_now" "$merged")
   # A file is safe to replace only when the folder and the index both hold exactly the saved
   # version, or, for a file new to this PC, when nothing is there at all.
@@ -141,6 +160,12 @@ if [ -n "$theirs" ] && ! git merge-base --is-ancestor "$theirs" HEAD; then
   done
   written=()
   for p in "${incoming[@]}"; do
+    # And again just before each write, so an edit started meanwhile is not written over.
+    if ! untouched "$p"; then
+      put_back "${written[@]}"
+      echo "SAVED HERE, NOT SENT  $short: the other PC changed $p, which is being edited here. The next commit tries again."
+      exit 1
+    fi
     written+=("$p")
     if git cat-file -e "$merged:$p" 2>/dev/null; then
       git --literal-pathspecs checkout -q "$merged" -- "$p" 2>/dev/null
@@ -159,4 +184,8 @@ if ! git push -q origin "$branch" 2>/dev/null; then
   echo "SAVED HERE, NOT SENT  $short: GitHub refused it. The next commit tries again."
   exit 1
 fi
-echo "SAVED AND SENT  $short $msg"
+if [ -n "$send_only" ]; then
+  echo "SENT  GitHub has everything saved here, up to $(git rev-parse --short HEAD)"
+else
+  echo "SAVED AND SENT  $short $msg"
+fi
