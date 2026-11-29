@@ -116,8 +116,13 @@ if [ -n "$theirs" ] && ! git merge-base --is-ancestor "$theirs" HEAD; then
   put_back() {
     local p
     for p in "$@"; do
-      if [ -e "$p" ] && [ "$(git hash-object --path="$p" -- "$p" 2>/dev/null)" != "$(git rev-parse -q --verify "$merged:$p" 2>/dev/null)" ]; then
-        continue
+      local wrote staged
+      wrote="$(git rev-parse -q --verify "$merged:$p" 2>/dev/null)"
+      staged="$(git --literal-pathspecs ls-files -s -- "$p" | awk '{print $2}')"
+      if [ -n "$wrote" ]; then
+        { [ -f "$p" ] && [ "$(git hash-object --path="$p" -- "$p")" = "$wrote" ] && [ "$staged" = "$wrote" ]; } || continue
+      else
+        { [ ! -e "$p" ] && [ -z "$staged" ]; } || continue
       fi
       if git rev-parse -q --verify "$head_now:$p" >/dev/null 2>&1; then
         git --literal-pathspecs checkout -q "$head_now" -- "$p" 2>/dev/null
