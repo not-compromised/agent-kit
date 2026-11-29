@@ -12,8 +12,19 @@ KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)" || { echo "NOT SYNCED 
 [ -n "${HOME:-}" ] || { echo "NOT SYNCED  the home folder is not known here"; exit 2; }
 CORE="$HOME/.claude/CLAUDE.md"
 [ -d "$HOME/.claude" ] || { echo "NOT SYNCED  $HOME/.claude is not there: Claude Code has not run for this user"; exit 2; }
+# One sync at a time, from reading the committed rules to replacing the loaded file, so an older
+# sync can never finish after a newer one. A lock left by a sync that crashed is cleared after a minute.
+lock="$(git -C "$KIT" rev-parse --absolute-git-dir 2>/dev/null)/kit-sync.lock"
+[ "$lock" != "/kit-sync.lock" ] || { echo "NOT SYNCED  the kit has no history"; exit 2; }
+got=""
+for _ in $(seq 1 100); do
+  mkdir "$lock" 2>/dev/null && { got=1; break; }
+  [ -n "$(find "$lock" -maxdepth 0 -mmin +1 2>/dev/null)" ] && rmdir "$lock" 2>/dev/null
+  sleep 0.1
+done
+[ -n "$got" ] || { echo "NOT SYNCED  another sync is still running"; exit 2; }
 tmp="$CORE.$$.new"
-trap 'rm -f "$tmp"' EXIT
+trap 'rm -f "$tmp"; rmdir "$lock" 2>/dev/null' EXIT
 git -C "$KIT" show HEAD:core.md > "$tmp" 2>/dev/null || { echo "NOT SYNCED  the kit has no committed core.md"; exit 2; }
 
 if [ -f "$CORE" ] && [ "$(tr -d '\r' < "$CORE")" = "$(tr -d '\r' < "$tmp")" ]; then

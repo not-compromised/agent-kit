@@ -233,10 +233,30 @@ printf '\nSecond hand edit.\n' >> "$CORE"
 bash "$KIT/bin/sync" > /dev/null
 holds "two hand edits replaced in the same second both stay in the archive" test "$(grep -rlF "hand edit." "$KIT/archive/replaced" | wc -l)" = 2
 
+ready_kit locked
+mkdir "$(git -C "$KIT" rev-parse --absolute-git-dir)/kit-sync.lock"
+printf '\nA hand edit while another sync runs.\n' >> "$CORE"
+run bash "$KIT/bin/sync"
+expect "sync waits for another sync and then gives up without touching the file" 2 "another sync is still running"
+holds "the loaded file was left alone" grep -qF "A hand edit while another sync runs." "$CORE"
+
 ready_kit nohookfiles
 mv "$KIT/bin/hooks" "$WORK/nohookfiles-hooks"
 run bash "$KIT/bin/check"
 expect "check fails when the hook files are gone though the setting is on" 1 "hooks are off"
+
+ready_kit rename
+cd "$KIT"
+mv rig.md machine.md
+run bash bin/commit "rename" rig.md machine.md
+expect "commit saves a rename" 0 "SAVED"
+holds "a rename leaves nothing behind in the shared index" test -z "$(git status --porcelain -- rig.md machine.md)"
+cd "$REPO"
+
+ready_kit hooknotrun
+chmod -x "$KIT/bin/hooks/post-commit"
+run bash "$KIT/bin/check"
+expect "check fails when a hook cannot run" 1 "hooks are off"
 
 ready_kit twopcs
 git init -q --bare "$WORK/twopcs/github.git"
@@ -268,6 +288,18 @@ expect "commit brings in the other PC's work and sends, with another thread's fi
 holds "the other PC's decision arrived" grep -qF "A decision from the second PC." decisions/README.md
 holds "the half-written file is still unsaved" test "$(git diff --name-only)" = "rig.md"
 holds "GitHub has both PCs' work" git -C "$WORK/twopcs/github.git" cat-file -e "$BRANCH:changes/2026-01-02-another.md"
+holds "commit never leaves a merge open in the shared folder" bash -c '! git rev-parse -q --verify MERGE_HEAD'
+cd "$PC2_HOME/kit"
+HOME="$PC2_HOME" git pull -q origin "$BRANCH"
+printf '\nThe second PC edits the rig.\n' >> rig.md
+HOME="$PC2_HOME" run bash bin/commit "rig from pc2" rig.md
+cd "$KIT"
+before="$(cat rig.md)"
+printf '# A third change\n' > changes/2026-01-06-third.md
+run bash bin/commit "third" changes/2026-01-06-third.md
+expect "commit does not bring in the other PC's change to a file a thread here is editing" 1 "being edited here"
+holds "the half-written file is untouched" test "$(cat rig.md)" = "$before"
+holds "and no merge was left open" bash -c '! git rev-parse -q --verify MERGE_HEAD'
 cd "$REPO"
 HOME="$PC1_HOME"
 

@@ -62,15 +62,17 @@ done
 [ -n "$saved" ] || { echo "NOT SAVED  other threads kept saving at the same moment; try again"; exit 2; }
 
 # The shared index learns only about the files this commit changed, so `git status` shows them as
-# saved. A named file the commit left alone keeps whatever another thread staged for it.
+# saved. A named file the commit left alone keeps whatever another thread staged for it. A rename
+# counts as two paths, so the old name does not linger.
 if [ -n "$base" ]; then
-  mapfile -d '' changed < <(git diff --name-only -z "$base" "$saved" -- "$@")
+  mapfile -d '' changed < <(git diff --no-renames --name-only -z "$base" "$saved" -- "$@")
 else
-  mapfile -d '' changed < <(git diff-tree --root --no-commit-id --name-only -r -z "$saved")
+  mapfile -d '' changed < <(git diff-tree --root --no-renames --no-commit-id --name-only -r -z "$saved")
 fi
-[ "${#changed[@]}" -gt 0 ] && git reset -q "$saved" -- "${changed[@]}" 2>/dev/null
+[ "${#changed[@]}" -gt 0 ] && git --literal-pathspecs reset -q "$saved" -- "${changed[@]}" 2>/dev/null
+sync_core() { [ -x "$top/bin/sync" ] && [ "$(git config core.hooksPath)" = "bin/hooks" ] && bash "$top/bin/sync" --quiet; }
 # A commit made this way runs no hooks, so do what the post-commit hook would.
-[ -x "$top/bin/sync" ] && [ "$(git config core.hooksPath)" = "bin/hooks" ] && bash "$top/bin/sync" --quiet
+sync_core
 short="$(git rev-parse --short "$saved")"
 
 if ! git remote get-url origin >/dev/null 2>&1; then
@@ -82,19 +84,39 @@ if ! git fetch -q origin 2>/dev/null; then
   echo "SAVED HERE, NOT SENT  $short: GitHub could not be reached. The next commit sends it."
   exit 1
 fi
-if git rev-parse -q --verify "origin/$branch" >/dev/null && ! git merge-base --is-ancestor "origin/$branch" HEAD; then
-  # The other PC saved something first. Bring it in; this works with other threads' files open.
-  if busy; then
-    echo "SAVED HERE, NOT SENT  $short: another thread started a merge or rebase here. The next commit sends it."
+theirs="$(git rev-parse -q --verify "origin/$branch")"
+if [ -n "$theirs" ] && ! git merge-base --is-ancestor "$theirs" HEAD; then
+  # The other PC saved something first. The merge is built outside the shared folder, so no merge
+  # is ever left open here for another thread to trip over, and nothing is aborted.
+  head_now="$(git rev-parse HEAD)"
+  if ! out="$(git merge-tree --write-tree "$head_now" "$theirs" 2>/dev/null)"; then
+    echo "SAVED HERE, NOT SENT  $short: the other PC changed the same lines as this one. Bring its work in by hand."
     exit 1
   fi
-  theirs="$(git rev-parse "origin/$branch")"
-  if ! git merge -q --no-edit "origin/$branch" >/dev/null 2>&1; then
-    # Abort only the merge this script started, never another thread's.
-    [ "$(git rev-parse -q --verify MERGE_HEAD)" = "$theirs" ] && git merge --abort >/dev/null 2>&1
-    echo "SAVED HERE, NOT SENT  $short: the other PC's changes could not be brought in while files here are half done. Run this again when the other threads have saved."
+  tree="${out%%$'\n'*}"
+  mapfile -d '' incoming < <(git diff --no-renames --name-only -z "$head_now" "$tree")
+  for p in "${incoming[@]}"; do
+    if ! git --literal-pathspecs diff --quiet "$head_now" -- "$p" 2>/dev/null ||
+      [ -n "$(git --literal-pathspecs ls-files --others --exclude-standard -- "$p")" ]; then
+      echo "SAVED HERE, NOT SENT  $short: the other PC changed $p, which is being edited here. The next commit tries again."
+      exit 1
+    fi
+  done
+  merged="$(git commit-tree "$tree" -p "$head_now" -p "$theirs" -m "Bring in the other PC's work")" ||
+    { echo "SAVED HERE, NOT SENT  $short: could not make the merge"; exit 1; }
+  if ! git update-ref -m "commit: bring in the other PC's work" HEAD "$merged" "$head_now" 2>/dev/null; then
+    echo "SAVED HERE, NOT SENT  $short: another thread saved at the same moment. The next commit tries again."
     exit 1
   fi
+  for p in "${incoming[@]}"; do
+    if git cat-file -e "$merged:$p" 2>/dev/null; then
+      git --literal-pathspecs checkout -q "$merged" -- "$p"
+    else
+      git --literal-pathspecs rm -q --cached --ignore-unmatch -- "$p"
+      rm -f -- "$p"
+    fi
+  done
+  sync_core
 fi
 if ! git push -q origin "$branch" 2>/dev/null; then
   echo "SAVED HERE, NOT SENT  $short: GitHub refused it. The next commit tries again."

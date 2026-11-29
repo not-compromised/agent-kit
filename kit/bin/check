@@ -124,7 +124,7 @@ else
   fi
   hooks_ok=1
   for hook in post-commit post-merge post-checkout post-rewrite; do
-    [ -f "$KIT/bin/hooks/$hook" ] || hooks_ok=""
+    [ -x "$KIT/bin/hooks/$hook" ] || hooks_ok=""
   done
   if [ -n "$hooks_ok" ] && [ "$(git -C "$KIT" config core.hooksPath)" = "bin/hooks" ]; then
     ok "the kit's hooks keep $CORE up to date"
