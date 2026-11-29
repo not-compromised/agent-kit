@@ -172,7 +172,13 @@ if [ -n "$theirs" ] && ! git merge-base --is-ancestor "$theirs" "$ref"; then
   done
   written=()
   for p in "${incoming[@]}"; do
-    # And again just before each write, so an edit started meanwhile is not written over.
+    # And again just before each write, so an edit started meanwhile is not written over, and the
+    # files go only into the branch they belong to.
+    if [ "$(git symbolic-ref -q HEAD)" != "$ref" ]; then
+      put_back "${written[@]}"
+      echo "SAVED HERE, NOT SENT  $short: another thread checked out something else in this folder. The next commit tries again."
+      exit 1
+    fi
     if ! untouched "$p"; then
       put_back "${written[@]}"
       echo "SAVED HERE, NOT SENT  $short: the other PC changed $p, which is being edited here. The next commit tries again."
