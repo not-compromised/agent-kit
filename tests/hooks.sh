@@ -18,9 +18,9 @@ bad() { echo "FAIL  $1: $2"; fail=$((fail + 1)); }
 # A string as JSON: backslashes, quotes and line breaks escaped.
 js() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | awk 'BEGIN { ORS = "" } NR > 1 { print "\\n" } { print }'; }
 
-commit_hook() { # name cwd command want(deny|allow)
+commit_hook() { # name cwd command want(deny|allow) [tool, Bash by default]
   local out
-  out="$(printf '{"session_id":"s","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"%s","description":"d"},"cwd":"%s"}' "$(js "$3")" "$(js "$2")" |
+  out="$(printf '{"session_id":"s","hook_event_name":"PreToolUse","tool_name":"%s","tool_input":{"command":"%s","description":"d"},"cwd":"%s"}' "${5:-Bash}" "$(js "$3")" "$(js "$2")" |
     bash "$KIT/bin/claude-hooks/no-raw-commit")"
   local got=allow
   printf '%s' "$out" | grep -q '"permissionDecision":"deny"' && got=deny
@@ -59,6 +59,17 @@ commit_hook "PowerShell call operator" 'C:\Users\kylel\stream' '& git.exe commit
 commit_hook "a full path to git" 'C:\Users\kylel\stream' '"C:/Program Files/Git/cmd/git.exe" add -A' deny
 commit_hook "a subshell into a project" "$W/wt" "(cd $W/proj && git commit -m x)" deny
 commit_hook "a VAR=value before git" "$KIT" 'GIT_EDITOR=true git commit' deny
+commit_hook "env before git" "$KIT" 'env git commit -m x' deny
+commit_hook "bash -c around git" "$W/wt" "bash -c 'cd $W/proj && git add .'" deny
+commit_hook "powershell -Command around git" "$W/wt" "powershell -NoProfile -Command \"Set-Location $W/proj; git add .\"" deny
+commit_hook "bash -c around harmless git" "$W/wt" "bash -c 'git status'" allow
+commit_hook "bash keeps backslashes inside double quotes" "$W/other" 'cd "C:\Users\kylel\stream" && git add .' deny
+commit_hook "PowerShell keeps backslashes everywhere" "$W/other" 'Set-Location C:\Users\kylel\stream; git add .' deny PowerShell
+commit_hook "PowerShell Git add" 'C:\Users\kylel\stream' 'Git add .' deny PowerShell
+commit_hook "a backslash-escaped git" "$KIT" 'g\it commit -m x' deny
+commit_hook "--git-dir into the kit" "$W/wt" "git --git-dir=$KIT/.git --work-tree=$KIT add ." deny
+commit_hook "GIT_DIR into a project" "$W/wt" "GIT_DIR=$W/proj/.git git commit -m x" deny
+commit_hook "--git-dir elsewhere" "$KIT" "cd $W/wt && git --git-dir=$W/wt/.git commit -m x" allow
 
 stop_hook() { # name message stop_active want(block|pass)
   local out got=pass
