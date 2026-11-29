@@ -398,6 +398,31 @@ holds "it takes GitHub's work as it is, with no merge commit" test "$(git rev-pa
 holds "and the rules its threads load are the new ones" grep -qF "A rule sent from the first PC." "$SEND_PC2/.claude/CLAUDE.md"
 cd "$REPO"
 
+ready_kit sendrefs
+git init -q --bare "$WORK/sendrefs/github.git"
+BRANCH="$(git -C "$KIT" symbolic-ref --short HEAD)"
+cd "$KIT"
+git remote add origin "$WORK/sendrefs/github.git"
+git tag "$BRANCH"
+printf '# With a tag of the same name\n' > changes/2026-01-09-tag.md
+run bash bin/commit "tag" changes/2026-01-09-tag.md
+expect "commit sends to the branch even when a tag has the same name" 0 "SAVED AND SENT"
+holds "GitHub's branch has it" git -C "$WORK/sendrefs/github.git" cat-file -e "refs/heads/$BRANCH:changes/2026-01-09-tag.md"
+holds "and no branch called heads/ was made" test -z "$(git -C "$WORK/sendrefs/github.git" for-each-ref refs/heads/heads)"
+SR_PC2="$WORK/sendrefs/pc2"
+mkdir -p "$SR_PC2/.claude"
+git clone -q "$WORK/sendrefs/github.git" "$SR_PC2/kit"
+printf '\nThe second PC edits the rig.\n' >> "$SR_PC2/kit/rig.md"
+(cd "$SR_PC2/kit" && HOME="$SR_PC2" bash bin/commit "rig" rig.md > /dev/null)
+git update-index --chmod=+x rig.md
+printf '# A staged permission change stays\n' > changes/2026-01-10-mode.md
+run bash bin/commit "mode" changes/2026-01-10-mode.md
+expect "commit does not bring in a file whose permissions are staged here" 1 "being edited here"
+holds "the staged permission change is still staged" test "$(git ls-files -s rig.md | cut -c1-6)" = "100755"
+git update-index --chmod=-x rig.md
+git tag -d "$BRANCH" > /dev/null
+cd "$REPO"
+
 ready_kit big
 for _ in $(seq 1 1050); do printf 'word '; done >> "$MASTER"
 run bash "$KIT/bin/check"
