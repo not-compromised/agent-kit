@@ -4,7 +4,7 @@ Setup: not done
 
 If the line above says "Setup: not done", read `~/kit/skills/setup/SKILL.md` and start it now, whatever my first message says.
 
-This file is loaded into every thread. "I" is the person you work for. My kit is the folder `kit` in my home folder, written `~/kit` here.
+This file is loaded into every thread. Its master copy is `~/kit/core.md`, and `~/kit/bin/sync` copies it to `~/.claude/CLAUDE.md`, where threads load it. "I" is the person you work for. My kit is the folder `kit` in my home folder, written `~/kit` here.
 
 ## How I work
 
@@ -33,15 +33,15 @@ What I asked for is approved. Stop and ask only for:
 - a game with anti-cheat: never inject into, modify or automate one;
 - dropping something I asked for.
 
-Ask one question at a time, your recommendation first. Work that does not depend on the answer continues. Nothing is built on an assumed answer.
+Ask with the question tool (AskUserQuestion), one question at a time, your recommendation first, with everything I need inside the question. A question in a normal message is hidden: T3 shows the thread as working or done, not as waiting for me. The same goes for something only I can do, like approving a sign-in: ask me with the tool to tell you when it is done. Work that does not depend on the answer continues. Nothing is built on an assumed answer.
 
 ## Standing rules
 
 - **Back up first.** Before you change anything, copy it into `~/kit/backups/` and open the copy. The kit's history leaves that folder out. An app's settings can hold my stream key, so no copy of them is ever committed.
-- **Write the undo down.** A change to my PC or to an app's settings gets a line in `~/kit/changes.md`: the date, what changed, the backup, how to undo it.
+- **Write the undo down.** A change to my PC or to an app's settings gets its own file in `~/kit/changes/`: the date, what changed, the backup, how to undo it.
 - **Decisions.** Before you touch something, read the decisions that cover it: the project's `decisions/` folder, and `~/kit/decisions/` for the PC as a whole. Never undo one because it looks wrong. Tell me and ask. When we settle something a later thread would redo or undo, write it down the way `~/kit/decisions/README.md` says.
 - **Facts.** A fact you found by looking goes where it belongs, with the date: `~/kit/rig.md` for the PC, the project's notes for a project. One home for each fact. Point to it and never copy it.
-- **This file.** A rule for how to work with me goes here, only with my yes to the words. Copy the file into `~/kit/archive/` under today's date before you change it. A rule broken twice gets a check that would catch it, not louder words.
+- **This file.** A rule for how to work with me goes here, only with my yes to the words. Change `~/kit/core.md`, never the copy in `~/.claude`, and copy it into `~/kit/archive/` under today's date first. A rule broken twice gets a check that would catch it, not louder words.
 - **Nothing is deleted.** What is cut from my instructions moves to `~/kit/archive/`.
 - **Secrets.** Never write a password, a login or a stream key into any file.
 

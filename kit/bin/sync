@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Put the kit's committed core.md where Claude Code loads it, ~/.claude/CLAUDE.md, when they differ.
+# core.md is the master copy and travels with the kit's history to every PC; the loaded file is
+# only a copy. Only the committed version is copied, so a draft nobody approved never reaches a
+# thread. The kit's git hooks run this after every commit and every pull that brings commits.
+# Before it replaces a loaded file that was edited by hand, it keeps that file in
+# archive/replaced/, which the kit's history leaves out.
+set -u
+quiet=""
+[ "${1:-}" = "--quiet" ] && quiet=1
+KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)" || { echo "NOT SYNCED  the kit folder could not be found"; exit 2; }
+[ -n "${HOME:-}" ] || { echo "NOT SYNCED  the home folder is not known here"; exit 2; }
+CORE="$HOME/.claude/CLAUDE.md"
+[ -d "$HOME/.claude" ] || { echo "NOT SYNCED  $HOME/.claude is not there: Claude Code has not run for this user"; exit 2; }
+
+# Several syncs can run at once, and an older one could finish after a newer one. There is no
+# lock: Git for Windows has no flock, and a lock left by a sync that died cannot be cleared safely.
+# Instead every sync checks its own work. After it writes, it reads the committed core.md again
+# and writes again if the loaded file no longer matches. The last sync to write is always the last
+# to check, so once they have all finished the loaded file is the newest committed core.md.
+tmp="$CORE.$$.new"
+trap 'rm -f "$tmp"' EXIT
+same() { [ -f "$CORE" ] && [ "$(tr -d '\r' < "$CORE")" = "$(tr -d '\r' < "$tmp")" ]; }
+wrote=""
+keep=""
+for try in 1 2 3 4 5 6; do
+  read_at="$(git -C "$KIT" rev-parse -q --verify HEAD)"
+  git -C "$KIT" show HEAD:core.md > "$tmp" 2>/dev/null || { echo "NOT SYNCED  the kit has no committed core.md"; exit 2; }
+  if same; then
+    if [ -n "$wrote" ]; then
+      echo "SYNCED  $CORE now matches the kit's core.md${keep:+ (the old one is in ${keep#"$KIT/"})}. New threads load it."
+    else
+      [ -n "$quiet" ] || echo "ok    $CORE already matches the kit's core.md"
+    fi
+    exit 0
+  fi
+  [ "$try" -lt 6 ] || break
+  # A loaded file that matches an earlier committed core.md was only out of date. Anything else was
+  # edited by hand, so it is kept.
+  if [ -f "$CORE" ]; then
+    by_hand=1
+    loaded="$(git -C "$KIT" hash-object --path=core.md "$CORE" 2>/dev/null)"
+    if [ -n "$loaded" ]; then
+      for commit in $(git -C "$KIT" log --format=%H -n 50 -- core.md 2>/dev/null); do
+        [ "$(git -C "$KIT" rev-parse -q --verify "$commit:core.md" 2>/dev/null)" = "$loaded" ] && { by_hand=""; break; }
+      done
+    fi
+    if [ -n "$by_hand" ]; then
+      mkdir -p "$KIT/archive/replaced" || { echo "NOT SYNCED  could not make archive/replaced"; exit 2; }
+      keep="$KIT/archive/replaced/$(date +%Y-%m-%d-%H%M%S)-$$-$try-CLAUDE.md"
+      cp "$CORE" "$keep" || { echo "NOT SYNCED  could not keep a copy of the old $CORE"; exit 2; }
+    fi
+  fi
+  # Rules committed since they were read are read again first, so an older sync writes old rules
+  # only in the moment between this check and the write.
+  [ "$(git -C "$KIT" rev-parse -q --verify HEAD)" = "$read_at" ] || continue
+  mv -f "$tmp" "$CORE" || { echo "NOT SYNCED  could not write $CORE"; exit 2; }
+  wrote=1
+done
+echo "NOT SYNCED  the kit's rules kept changing while this ran. Run bin/sync again."
+exit 2

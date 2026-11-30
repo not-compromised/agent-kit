@@ -2,7 +2,7 @@
 
 A small system for working with coding agents, meant to be handed to someone else and grown from there. The person says what they want. The agent looks, backs up, makes the change, sees it working, cleans up, and says how to undo it. The kit keeps a storehouse of decisions, gives each project its own short instructions, and culls itself.
 
-It is written for someone who games and streams on one PC and runs Claude Code in T3. The kit itself uses no pull requests, no CI and no GitHub account.
+It is written for someone who games and streams on one PC and runs Claude Code in T3. The kit needs no GitHub account. Give it one, and the kit stays the same on every PC the person uses.
 
 ## Installing
 
@@ -16,12 +16,17 @@ Change nothing on the PC beyond these steps.
    - If there is no `.claude` folder in the home folder, Claude Code has not been run for this user. Stop and say so.
    - If `~/.claude/CLAUDE.md` exists and is not empty, read it. If it holds a password, a key or a token, do not show it or copy it: tell the person it is there and ask them to take it out. Otherwise tell them what it says and ask what to keep. Go on only with their yes.
 3. Clone this repository into a scratch folder and copy its `kit` folder to `~/kit`.
-4. If there was an old `~/.claude/CLAUDE.md`, move it into `~/kit/archive/replaced/`, which the kit's history leaves out. Then move `~/kit/core.md` to `~/.claude/CLAUDE.md`, and add the lines the person wanted kept under a heading of their own at the end. Claude Code loads that file into every thread, and from now on it is edited there directly.
-5. In `~/kit`, run `git init` and commit everything. This is the person's own history. Do not connect it to this repository. If Git does not know who they are, ask what name and email to use and set them for this folder only.
-6. Run `bash ~/kit/bin/check`, with the bash that came with Git for Windows. A `bash` that opens WSL is the wrong one. Every line must start with `ok` except one, which says setup has not been run. Anything else: fix what it names, or tell the person what it says.
-7. Delete the scratch folder. Add `~/kit` to T3 as a project yourself, with the tool `t3_project_create`: the folder as `workspaceRoot`, and `kit` as `title`. Only if you have no such tool, ask the person to add the folder as a project. Then tell the person: open a new thread in the project called kit and say "set up".
+4. If there was an old `~/.claude/CLAUDE.md`, move it into `~/kit/archive/replaced/`, which the kit's history leaves out. Add the lines the person wanted kept under a heading of their own at the end of `~/kit/core.md`. `core.md` is the master copy: from now on it is edited there, and `bin/sync` copies it to `~/.claude/CLAUDE.md`, which Claude Code loads into every thread.
+5. Turn off Claude Code's own memory, so facts go into the kit instead of a folder only one thread reads: copy `~/.claude/settings.json` into `~/kit/backups/` if it exists, then set `"autoMemoryEnabled": false` in it, keeping everything else.
+6. In `~/kit`, run `git init`, then `git config core.hooksPath bin/hooks`, then commit everything. This is the person's own history. Do not connect it to this repository. If Git does not know who they are, ask what name and email to use and set them for this folder only. The hooks run `bin/sync` after every commit and pull, so the first commit puts `core.md` where threads load it.
+7. Run `bash ~/kit/bin/check`, with the bash that came with Git for Windows. A `bash` that opens WSL is the wrong one. Every line must start with `ok` except one, which says setup has not been run. Anything else: fix what it names, or tell the person what it says.
+8. Delete the scratch folder. Add `~/kit` to T3 as a project yourself, with the tool `t3_project_create`: the folder as `workspaceRoot`, and `kit` as `title`. Only if you have no such tool, ask the person to add the folder as a project. Then tell the person: open a new thread in the project called kit and say "set up".
 
 It has to be a new thread. A thread is given `~/.claude/CLAUDE.md` only when it starts, so this one never had it.
+
+## More than one PC
+
+When the person runs Claude Code on a second PC, put their kit on GitHub as a private repository and give the first PC's `~/kit` that remote. On the second PC, clone it into `~/kit`, run `git config core.hooksPath bin/hooks` and `bash ~/kit/bin/sync`, turn the memory off as in step 5, and add it to T3 as a project. Agents save with `bin/commit`, which brings in the other PC's commits and sends its own, and every commit, and every pull that brings commits, updates the file threads load with the committed `core.md`.
 
 ## What is in here
 
@@ -34,16 +39,18 @@ Nothing in `kit/` is an instruction to an agent working on this repository. It i
 
 | File | What it is |
 |---|---|
-| `core.md` | becomes `~/.claude/CLAUDE.md`, loaded into every thread: how the person works, the words, when to stop, the standing rules, the recap |
+| `core.md` | the master copy of `~/.claude/CLAUDE.md`, loaded into every thread: how the person works, the words, when to stop, the standing rules, the recap |
 | `CLAUDE.md` | the kit folder's own short instructions, as the person's home project |
 | `START-HERE.md` | the one thing the person does after the install |
 | `rig.md` | dated facts about the PC |
 | `projects.md` | one line for each project |
 | `decisions/` | one short file for each decision about the whole PC |
-| `changes.md` | each change to the PC and to its apps' settings, with the backup and the undo |
-| `skills/` | setup, build, grilling, review, new-project, stream-project, cull |
+| `changes/` | one file for each change to the PC and to its apps' settings, with the backup and the undo |
+| `skills/` | setup, build, grilling, review, new-project, stream-project, cull, council (started only by the person, with `/council`) |
 | `archive/` | everything that was cut or replaced |
-| `bin/check` | fails when the file every thread loads is missing or is not the kit's, a file is over its size limit, or a pointer leads nowhere |
+| `bin/check` | fails when the file every thread loads is missing, differs from `core.md` or is not the kit's, the hooks are off, a script is not in the history, Claude Code's own memory is on, a file is over its size limit, or a pointer leads nowhere |
+| `bin/commit` | saves only the files a thread names, so threads working at once never save each other's half-done work, then sends them to GitHub when there is a remote |
+| `bin/sync`, `bin/hooks/` | copy the committed `core.md` to `~/.claude/CLAUDE.md` after every commit and every pull that brings commits, keeping a hand-edited copy in `archive/replaced/` first |
 
 ## Testing
 
@@ -54,10 +61,11 @@ Every pull request runs it on Linux and on Windows, under the bash that comes wi
 ## What the checks cannot do
 
 - `bin/check` proves the file is in place and is the kit's. Only a thread that shows "The words" in its own instructions proves Claude Code loads it, which is the first thing setup looks for.
+- A rebase that stops on a conflict and is then aborted can leave `~/.claude/CLAUDE.md` holding the other PC's rules until the next commit or pull. `bin/check` reports it, and `bin/sync` puts it right.
 - Nothing stops an agent that ignores the file. Seeing work working before handing it over, backing up first and holding still while the person is live are instructions, and no script enforces them.
 
 ## What has not been tried
 
-- No agent has installed this from the link on a real PC, and no agent has run the setup skill on one.
+- No agent has installed this from the link on a real PC. One person's kit was set up from an earlier version and then moved to this one by hand.
 - The script runs on Windows only in this repository's tests. Claude Code loading the file on Windows was not tried.
 - No agent has added the kit or a project to T3 from these instructions on a real PC. The T3 tool they name was tried once, on Linux.

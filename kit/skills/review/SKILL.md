@@ -11,12 +11,12 @@ Work bigger than a change that one step undoes gets one review. A change that on
 
 ## If you built the work
 
-Start a fresh agent and give it only:
+Start a fresh agent with the Agent tool, on the newest Opus. It is never this thread, and never a copy of it. Give it only:
 
 - what the person asked for, in their words;
 - the decision files that cover what changed;
 - the change itself: the commit in the project folder, and for anything outside it, the before and after;
-- the undo, as written in the kit's `changes.md`;
+- the undo, as written in the change's file in the kit's `changes/`;
 - how you checked it, as steps it can repeat;
 - this file, and the instruction to follow "If you are the reviewer".
 

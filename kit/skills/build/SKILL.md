@@ -26,7 +26,7 @@ Any change, start to finish: look, back up, make it, prove it, clean up, recap.
 ## When something is broken
 
 - **See it fail first.** Make the fault happen yourself, or have the person show you, and note what you did and what you saw. If it will not happen for you, say so, and ask when it last happened and what was running. Do not change a setting to see whether that helps.
-- **Ask what changed.** Look at `changes.md`, the project's history, and the dated facts in `rig.md` against what the PC says now. An app update or a driver update is a change.
+- **Ask what changed.** Look at the kit's `changes/`, the project's history, and the dated facts in `rig.md` against what the PC says now. An app update or a driver update is a change.
 - **Test one thing at a time**, and put each test back before the next.
 - **Say the cause in one sentence** and show what you saw that proves it. Then fix it, make the fault happen the same way again, and watch it not happen.
 
@@ -38,8 +38,8 @@ Do what the person would do to see it working, and look at the result. Prove it 
 
 Before any review and before anything is switched in:
 
-- A change to the PC or to an app's settings gets its line in the kit's `changes.md`: the date, what changed, the backup, how to undo it.
-- Commit the project folder. Look at what the commit holds first: no backup goes in, and no copy of an app's settings.
+- A change to the PC or to an app's settings gets its own file in the kit's `changes/`, written the way `changes/README.md` there says.
+- Commit inside the folder with the kit's commit script, naming only the files you changed: `bash ~/kit/bin/commit "what changed" <file>...`. Other threads work in the same folders at the same time. It saves only your files, leaves theirs alone, and sends the commit to GitHub when the folder has a remote. Never `git add` or `git commit` there yourself. Look at what you name first: no backup goes in, and no copy of an app's settings.
 
 ## Review
 
@@ -58,5 +58,9 @@ On full send, or with neither word for a change that one step undoes: look for t
 When it is done and seen working, remove what you made along the way in this task: test recordings, scratch files, trial copies of scenes or profiles that are not the finished one. Those are yours to remove without asking. Anything that was there before you started stays. Keep the backup the undo names. Say what you removed, what is still there and why.
 
 A fact you found goes in `rig.md` or the project's notes, with the date. A choice someone would make again differently gets a decision (`decisions/README.md`).
+
+## Send it
+
+Last, send everything to GitHub. In every folder you saved in during this task, run `bash ~/kit/bin/commit --send` there and read its line. `SENT` means GitHub has all of it, on the branch you worked on. Any other line says what is in the way: do what it says, then run it again. If it still cannot be sent, the recap names the folder and why.
 
 Then recap the way "Recap" in your instructions says.

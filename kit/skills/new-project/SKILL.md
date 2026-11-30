@@ -34,6 +34,14 @@ After their yes, in this order:
 3. **Its history.** If the folder is not a git repository, make it one.
 4. **T3.** Add the folder to T3 as a project yourself, with the tool `t3_project_create`: the folder as `workspaceRoot`, the project's name as `title`. Only if you have no such tool, ask the person to add the folder as a project.
 
+## When the project is a program
+
+When the project is a program the person runs, such as an app or something on a timer, three more things, made with the project:
+
+- **Tests.** A folder of tests that need no internet and no logins, and one command that runs them, written in the project file. Every bug a review or the person finds gets a test that fails without the fix.
+- **Its own copy to run.** The person's shortcut and any scheduled task run a copy in `~/apps/<name>`, never the project folder agents edit. A script in the project switches a new version in: it runs the tests, then copies the saved version across. Until then the person keeps using the last one.
+- **CI.** When the project has a GitHub remote, a workflow runs the same tests on every push, on the person's kind of PC (`windows-latest` for Windows).
+
 ## List it and check
 
 Add one line to `projects.md` in the kit, in the form that file shows, with the folder's full path. Run `bin/check` from the kit: the project file has a size limit, and every file it points to has to be there. Commit both folders.

@@ -9,11 +9,11 @@ Instructions grow on their own and never shrink on their own. Culling is how thi
 
 ## What gets culled
 
-- `~/.claude/CLAUDE.md`, the file loaded into every thread, and each project's `CLAUDE.md`: every line.
+- `core.md`, the master copy of the file loaded into every thread, and each project's `CLAUDE.md`: every line.
 - `rig.md`: every fact.
 - The longer notes a project file points to.
 
-Decisions are never culled. A decision stays until a new one replaces it (`decisions/README.md`). `changes.md` is history and stays.
+Decisions are never culled. A decision stays until a new one replaces it (`decisions/README.md`). The files in `changes/` are history and stay.
 
 ## Three questions for every line
 
@@ -29,7 +29,7 @@ Show the list: each line, which question it failed, and what you would do with i
 
 ## Moving
 
-Put each cut line into a file at the same path under `archive/` in the kit, under a first line saying the date and the file it came from. Before changing the file loaded into every thread, copy the whole of it into `archive/` under today's date. Then run `bin/check` and commit.
+Put each cut line into a file at the same path under `archive/` in the kit, under a first line saying the date and the file it came from. Before changing `core.md`, copy the whole of it into `archive/` under today's date. Then run `bin/check` and commit with `bin/commit`, which also updates the copy threads load.
 
 ## Before writing anything new
 
