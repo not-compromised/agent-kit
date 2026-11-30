@@ -7,7 +7,7 @@ description: Use when the person says set up, or when the file loaded into every
 
 You are setting this system up for the person in front of you, and teaching them to use it by asking you. They have not read these files and should never need to. When you finish they know a handful of things they can say, and that you are the manual.
 
-The file every thread loads is `~/.claude/CLAUDE.md`, a copy of the kit's `core.md`. Setup edits `core.md`, and committing it makes the copy. Until step 7, change nothing else on the PC outside the kit folder, except the memory setting and the council link in step 2. If they are live, or go live partway, stop and pick up afterwards from the first gap.
+The file every thread loads is `~/.claude/CLAUDE.md`, a copy of the kit's `core.md`. Setup edits `core.md`, and committing it makes the copy. Until step 7, change nothing else on the PC outside the kit folder, except the settings and the council link in step 2. If they are live, or go live partway, stop and pick up afterwards from the first gap.
 
 ## 1. See where things stand
 
@@ -27,6 +27,17 @@ Then look for what agents changed before the kit, which no undo covers yet:
 Put each fact in `rig.md` or the project it belongs to. Write the changes you can name into one file in `changes/`, called `<today>-before-the-kit.md`, each with its undo where you can work it out and "undo not known" where you cannot. Then move each memory file into a folder called memory inside `archive/`, under a first line saying the date and where it came from.
 
 Turn Claude Code's own memory off, so facts land in the kit instead of in a folder only one thread reads: back up `~/.claude/settings.json` and set `"autoMemoryEnabled": false` in it. `bin/check` fails while it is on.
+
+In the same file, keeping everything else in it, turn on the kit's two Claude Code hooks, and take out `"autoCompactEnabled": false` if it is there, so a long thread compacts instead of stopping with "Prompt is too long". The hooks go under `"hooks"`:
+
+    "hooks": {
+      "Stop": [{"hooks": [{"type": "command", "shell": "bash", "timeout": 30,
+        "command": "bash \"$HOME/kit/bin/claude-hooks/ask-with-tool\""}]}],
+      "PreToolUse": [{"matcher": "Bash|PowerShell", "hooks": [{"type": "command", "shell": "bash", "timeout": 30,
+        "command": "bash \"$HOME/kit/bin/claude-hooks/no-raw-commit\""}]}]
+    }
+
+The first sends a reply that ends on a question in plain text back once, to be asked with the question tool. The second refuses `git add` and `git commit` typed by hand in the kit and in the projects. `"shell": "bash"` makes Windows run them in Git Bash, not in WSL's bash. New threads load them. `bin/check` fails while either is missing or auto-compact is off.
 
 Link the kit's council skill where Claude Code finds commands, so the person can start one by typing `/council` and no agent can start one on its own. On Windows, from Git Bash: `cmd //c mklink /J "%USERPROFILE%\.claude\skills\council" "%USERPROFILE%\kit\skills\council"`. Elsewhere: `mkdir -p ~/.claude/skills && ln -s ~/kit/skills/council ~/.claude/skills/council`. Open `~/.claude/skills/council/SKILL.md` to see that it worked.
 

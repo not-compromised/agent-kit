@@ -1,0 +1,276 @@
+#!/usr/bin/env bash
+# Claude Code "PreToolUse" hook for the Bash and PowerShell tools. Refuses `git add` and
+# `git commit` typed by hand in the kit or in a project folder listed in projects.md: several
+# threads work there at once, and a hand commit saves their half-done files too. bin/commit saves
+# only the files a thread names. Every other folder, such as a thread's own T3 worktree, is left alone.
+# ~/.claude/settings.json runs it (skills/setup/SKILL.md says how); bin/check says when it is missing.
+# Reads the hook's JSON on stdin. Prints a deny decision, or nothing.
+#
+# It reads the command the way a shell would, well enough for this: words, quotes, and the
+# separators ; && || | & ( ) and line breaks. It follows cd, Set-Location and pushd, and each
+# `git -C` in order, so it judges the folder each git really runs in. Words inside quotes, such as
+# a commit message, are never taken for a command. Wrappers such as `env`, `bash -c "..."` and
+# `powershell -Command "..."` are looked through. It is a guard against habit, not a wall: an
+# agent set on getting round it can.
+set -u
+export LC_ALL=C
+KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)" || exit 0
+input="$(tr -d '\r')"
+# Most commands have nothing to do with git: leave them at once.
+printf '%s' "$input" | tr -d "\\\\\"'" | grep -iqE 'git.*(add|commit)' || exit 0
+
+# A top-level string field of the JSON, decoded.
+field() {
+  printf '%s' "$input" | tr -d '\n' |
+    sed -nE 's/.*"'"$1"'"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)".*/\1/p' |
+    sed 's/\\\\/\x01/g; s/\\n/\n/g; s/\\r//g; s/\\t/\t/g; s/\\"/"/g; s/\\\//\//g; s/\x01/\\/g'
+}
+
+# One spelling for every path: forward slashes, lower case, drive as c:/, no . or .. parts.
+norm() {
+  local p="$1" var part out=""
+  p="${p//\\//}"
+  for var in '~' '$HOME' '${HOME}' '$env:USERPROFILE' '$env:HOME' '%USERPROFILE%'; do
+    case "$p" in "$var") p="$HOME" ;; "$var"/*) p="$HOME/${p#"$var"/}" ;; esac
+  done
+  p="${p//\\//}"
+  case "$p" in /[a-zA-Z]/* | /[a-zA-Z]) p="${p:1:1}:${p:2}" ;; esac
+  p="${p,,}"
+  local lead=""
+  case "$p" in [a-z]:*) lead="${p:0:2}"; p="${p:2}" ;; esac
+  local abs=""; case "$p" in /*) abs=1 ;; esac
+  local IFS=/ parts=()
+  read -ra parts <<< "$p"
+  local kept=()
+  for part in "${parts[@]}"; do
+    case "$part" in
+      '' | .) ;;
+      ..) [ "${#kept[@]}" -gt 0 ] && unset 'kept[${#kept[@]}-1]' ;;
+      *) kept+=("$part") ;;
+    esac
+  done
+  out="${kept[*]}"
+  if [ -n "$lead" ]; then printf '%s/%s' "$lead" "$out"
+  elif [ -n "$abs" ]; then printf '/%s' "$out"
+  else printf '%s' "$out"; fi
+}
+# A path as seen from folder $2: absolute ones stand alone.
+resolve() {
+  case "$1" in
+    [A-Za-z]:* | /* | \\* | '~'* | '$'* | %*) norm "$1" ;;
+    *) norm "$2/$1" ;;
+  esac
+}
+
+shared=("$(norm "$KIT")")
+while IFS= read -r line || [ -n "$line" ]; do
+  line="${line%$'\r'}"
+  case "$line" in -*'|'*'|'*) ;; *) continue ;; esac
+  folder="$(printf '%s' "$line" | awk -F'[|]' '{ sub(/^[ \t]+/, "", $2); sub(/[ \t]+$/, "", $2); print $2 }')"
+  [ -n "$folder" ] && shared+=("$(norm "$folder")")
+done < "$KIT/projects.md" 2>/dev/null
+
+in_shared() {
+  local s
+  for s in "${shared[@]}"; do
+    case "$1" in "$s" | "$s"/*) printf '%s' "$s"; return 0 ;; esac
+  done
+  return 1
+}
+
+# Split the command into words, one per line. A separator becomes a line holding only \x02. In
+# Bash, ( and ) become \x03 and \x04, so a cd inside a subshell ends with it; a { } block and a
+# PowerShell script block keep a cd, as the shells do. A line break
+# inside a quoted word is kept as \x05. Comments are skipped, and so are a here-document's lines,
+# which are text, not commands. It walks the command once, a byte at a time.
+words() {
+  local s="$1" n=${#1} i=0 c n1 w="" have="" delim="" dash="" line j
+  emit() { [ -n "$have" ] && printf '%s\n' "${w//$'\n'/$'\x05'}"; w=""; have=""; }
+  while [ "$i" -lt "$n" ]; do
+    c="${s:i:1}"; i=$((i + 1))
+    case "$c" in
+      "'")
+        have=1
+        while [ "$i" -lt "$n" ]; do c="${s:i:1}"; i=$((i + 1)); [ "$c" = "'" ] && break; w+="$c"; done ;;
+      '"')
+        have=1
+        while [ "$i" -lt "$n" ]; do
+          c="${s:i:1}"; i=$((i + 1))
+          case "$c" in
+            '"') break ;;
+            '\')
+              n1="${s:i:1}"
+              if [ -n "$bash_escapes" ]; then
+                case "$n1" in '$' | '`' | '"' | '\') w+="$n1"; i=$((i + 1)) ;; *) w+='\' ;; esac
+              else w+='\'; fi ;;
+            '`')
+              if [ -z "$bash_escapes" ]; then w+="${s:i:1}"; i=$((i + 1)); else w+='`'; fi ;;
+            *) w+="$c" ;;
+          esac
+        done ;;
+      '\')
+        if [ -n "$bash_escapes" ] && [ "$i" -lt "$n" ]; then
+          n1="${s:i:1}"; i=$((i + 1)); [ "$n1" = $'\n' ] || { w+="$n1"; have=1; }
+        else w+='\'; have=1; fi ;;
+      '`')
+        if [ -z "$bash_escapes" ] && [ "$i" -lt "$n" ]; then
+          n1="${s:i:1}"; i=$((i + 1)); [ "$n1" = $'\n' ] || { w+="$n1"; have=1; }
+        else w+='`'; have=1; fi ;;
+      '#')
+        if [ -z "$have" ]; then
+          while [ "$i" -lt "$n" ] && [ "${s:i:1}" != $'\n' ]; do i=$((i + 1)); done
+        else w+='#'; fi ;;
+      '<')
+        if [ -n "$bash_escapes" ] && [ "${s:i:1}" = '<' ] && [ "${s:i+1:1}" != '<' ]; then
+          # A here-document: its delimiter is the next word; its lines run to that word alone on a line.
+          emit; i=$((i + 1)); dash=""
+          [ "${s:i:1}" = '-' ] && { dash=1; i=$((i + 1)); }
+          while [ "${s:i:1}" = ' ' ] || [ "${s:i:1}" = $'\t' ]; do i=$((i + 1)); done
+          delim=""
+          while [ "$i" -lt "$n" ]; do
+            c="${s:i:1}"
+            case "$c" in "'" | '"' | '\') ;; [A-Za-z0-9_.-]) delim+="$c" ;; *) break ;; esac
+            i=$((i + 1))
+          done
+          # Only a plain word that starts with a letter counts, ended by a space, a line break or an
+          # operator. Anything else (1<<2 in arithmetic, <<X$Y) is not skipped: its lines are read.
+          case "$delim" in [A-Za-z_]*) ;; *) delim="" ;; esac
+          case "${s:i:1}" in '' | ' ' | $'\t' | $'\n' | ';' | '&' | '|' | '>' | ')') ;; *) delim="" ;; esac
+        else emit; fi ;;
+      '{' | '}')
+        if [ -z "$have" ]; then emit; printf '\x02\n'; else w+="$c"; fi ;;
+      ' ' | $'\t') emit ;;
+      '(') emit; if [ -n "$bash_escapes" ]; then printf '\x03\n'; else printf '\x02\n'; fi ;;
+      ')') emit; if [ -n "$bash_escapes" ]; then printf '\x04\n'; else printf '\x02\n'; fi ;;
+      $'\n')
+        emit; printf '\x02\n'
+        if [ -n "$delim" ]; then
+          # Skip lines up to the delimiter line (leading tabs dropped for <<-).
+          while [ "$i" -lt "$n" ]; do
+            j="$i"
+            while [ "$j" -lt "$n" ] && [ "${s:j:1}" != $'\n' ]; do j=$((j + 1)); done
+            line="${s:i:j-i}"; i=$((j + 1))
+            if [ -n "$dash" ]; then while [ "${line:0:1}" = $'\t' ]; do line="${line:1}"; done; fi
+            [ "$line" = "$delim" ] && break
+          done
+          delim=""
+        fi ;;
+      ';' | '&' | '|') emit; printf '\x02\n' ;;
+      *) w+="$c"; have=1 ;;
+    esac
+  done
+  emit
+  printf '\x02\n'
+}
+
+deny() {
+  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Not run: git add and git commit by hand in %s save other threads'"'"' half-done files too, because several threads work in that folder at once. Save only your own files with: bash ~/kit/bin/commit \\"what changed\\" <file>... It also sends them to GitHub. In your own T3 worktree, git by hand is fine."}}\n' "$1"
+  exit 0
+}
+
+# One command, its words in $@: follow a cd, or judge a git.
+judge() {
+  [ "$#" -gt 0 ] || return 0
+  local first where="$dir" gitdirs=()
+  while [ "$#" -gt 0 ]; do
+    # Leading VAR=value words, as in `GIT_DIR=x git commit`.
+    if [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+      case "$1" in GIT_DIR=* | GIT_WORK_TREE=*) gitdirs+=("${1#*=}") ;; esac
+      shift; continue
+    fi
+    first="${1##*[/\\]}"; first="${first,,}"
+    case "$first" in
+      env | command | exec | nohup | time | sudo | builtin | nice | timeout)
+        # A wrapper: skip it and its options; timeout's duration too.
+        shift
+        while [ "$#" -gt 0 ] && [ "${1#-}" != "$1" ]; do shift; done
+        [ "$first" = timeout ] && [ "$#" -gt 0 ] && shift
+        continue ;;
+      bash | sh | bash.exe | sh.exe | pwsh | pwsh.exe | powershell | powershell.exe)
+        # The command string after -c (also inside -lc and the like) or -Command is a command of its own.
+        local shell="$first" opt
+        shift
+        while [ "$#" -gt 0 ]; do
+          opt="${1,,}"
+          case "$shell:$opt" in
+            bash*:-*c* | sh*:-*c* | p*:-c | p*:-co | p*:-com | p*:-comm | p*:-comma | p*:-comman | p*:-command)
+              case "$opt" in --*) shift; continue ;; esac
+              if [ "$#" -ge 2 ]; then local outer="$dir"; scan "${2//$'\x05'/$'\n'}" "$dir"; dir="$outer"; fi
+              return 0 ;;
+            p*:-executionpolicy | p*:-ep | p*:-windowstyle | p*:-workingdirectory | p*:-wd | p*:-configurationname)
+              shift 2 2>/dev/null || return 0 ;;
+            *:-*) shift ;;
+            *) return 0 ;;
+          esac
+        done
+        return 0 ;;
+    esac
+    break
+  done
+  [ "$#" -gt 0 ] || return 0
+  case "$first" in
+    popd | pop-location)
+      if [ "${#dirstack[@]}" -gt 0 ]; then dir="${dirstack[${#dirstack[@]}-1]}"; unset 'dirstack[${#dirstack[@]}-1]'; fi
+      return 0 ;;
+    pushd | push-location) dirstack+=("$dir") ;;&
+    cd | chdir | pushd | sl | set-location | push-location)
+      shift
+      while [ "$#" -gt 0 ]; do
+        case "${1,,}" in
+          -path | -literalpath) shift ;;
+          -*) shift ;;
+          *) dir="$(resolve "$1" "$dir")"; return 0 ;;
+        esac
+      done
+      dir="$(norm "$HOME")"; return 0 ;;
+    git | git.exe) ;;
+    *) return 0 ;;
+  esac
+  shift
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      -C) [ "$#" -ge 2 ] || return 0; where="$(resolve "$2" "$where")"; shift 2 ;;
+      --git-dir | --work-tree) [ "$#" -ge 2 ] || return 0; gitdirs+=("$2"); shift 2 ;;
+      --git-dir=* | --work-tree=*) gitdirs+=("${1#*=}"); shift ;;
+      -c | --namespace) [ "$#" -ge 2 ] || return 0; shift 2 ;;
+      -*) shift ;;
+      *) break ;;
+    esac
+  done
+  [ "$#" -gt 0 ] || return 0
+  case "$1" in
+    add | commit)
+      top="$(in_shared "$where")" && deny "$top"
+      local g
+      for g in "${gitdirs[@]+"${gitdirs[@]}"}"; do
+        top="$(in_shared "$(resolve "$g" "$where")")" && deny "$top"
+      done ;;
+  esac
+  return 0
+}
+
+# Judge every command in the string $1, starting in folder $2. A cd inside it moves $dir on.
+scan() {
+  local current=() word stack=()
+  dir="$2"
+  while IFS= read -r word; do
+    case "$word" in
+      $'\x02') judge "${current[@]+"${current[@]}"}"; current=() ;;
+      $'\x03') judge "${current[@]+"${current[@]}"}"; current=(); stack+=("$dir") ;;
+      $'\x04')
+        judge "${current[@]+"${current[@]}"}"; current=()
+        if [ "${#stack[@]}" -gt 0 ]; then dir="${stack[${#stack[@]}-1]}"; unset 'stack[${#stack[@]}-1]'; fi ;;
+      *) current+=("$word") ;;
+    esac
+  done < <(words "$1")
+}
+
+bash_escapes=""
+dirstack=()
+printf '%s' "$input" | grep -Eq '"tool_name"[[:space:]]*:[[:space:]]*"Bash"' && bash_escapes=1
+cmd="$(field command)"
+# A command this long is a script or a document, not a hand commit: let it through rather than
+# slow every such call down.
+[ "${#cmd}" -le 20000 ] || exit 0
+scan "$cmd" "$(norm "$(field cwd)")"
+exit 0

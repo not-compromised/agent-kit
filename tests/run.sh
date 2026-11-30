@@ -53,10 +53,15 @@ copied_kit() {
   MASTER="$KIT/core.md"
 }
 
+# settings.json as setup leaves it: memory off and the kit's two hooks on, plus any extra lines.
+settings_with() {
+  printf '{\n  "autoMemoryEnabled": false,%s\n  "hooks": {\n    "Stop": [{"hooks": [{"type": "command", "shell": "bash", "command": "bash \\"$HOME/kit/bin/claude-hooks/ask-with-tool\\""}]}],\n    "PreToolUse": [{"matcher": "Bash|PowerShell", "hooks": [{"type": "command", "shell": "bash", "command": "bash \\"$HOME/kit/bin/claude-hooks/no-raw-commit\\""}]}]\n  }\n}\n' "$1"
+}
+
 # The README's install: memory off, the kit's own history with its hooks, core.md copied where threads load it.
 new_kit() {
   copied_kit "$1"
-  printf '{\n  "autoMemoryEnabled": false\n}\n' > "$HOME/.claude/settings.json"
+  settings_with "" > "$HOME/.claude/settings.json"
   (cd "$KIT" && git init -q && git config core.hooksPath bin/hooks && git add -A && git commit -qm "the kit" > /dev/null 2>&1)
   bash "$KIT/bin/sync" > /dev/null
 }
@@ -171,6 +176,36 @@ ready_kit memoryon
 printf '{ "autoMemoryEnabled": true }\n' > "$HOME/.claude/settings.json"
 run bash "$KIT/bin/check"
 expect "check fails when Claude Code's own memory is on" 1 "memory is on"
+
+ready_kit compactoff
+settings_with '
+  "autoCompactEnabled": false,' > "$HOME/.claude/settings.json"
+run bash "$KIT/bin/check"
+expect "check fails when auto-compact is off" 1 "auto-compact is off"
+
+ready_kit nohook
+settings_with "" | grep -v ask-with-tool > "$HOME/.claude/settings.json"
+run bash "$KIT/bin/check"
+expect "check fails when a Claude Code hook is missing" 1 "missing: ask-with-tool"
+
+ready_kit otherhooks
+printf '%s\n' '{ "autoMemoryEnabled": false, "hooks": {' \
+  '"Stop": [{"hooks": [{"type": "command", "command": "echo other"}]}, {"hooks": [{"type": "command", "command": "bash \"$HOME/kit/bin/claude-hooks/ask-with-tool\""}]}],' \
+  '"PreToolUse": [{"hooks": [{"type": "command", "command": "bash \"$HOME/kit/bin/claude-hooks/no-raw-commit\""}], "matcher": "Bash|PowerShell"}] } }' > "$HOME/.claude/settings.json"
+run bash "$KIT/bin/check"
+expect "check passes the hooks beside other hooks, with keys in any order" 0 "check passed"
+
+ready_kit wrongevent
+settings_with "" | sed 's/"Stop"/"PostToolUse"/' > "$HOME/.claude/settings.json"
+run bash "$KIT/bin/check"
+expect "check fails a hook put under the wrong event" 1 "missing: ask-with-tool"
+
+ready_kit compactsplit
+settings_with '
+  "autoCompactEnabled":
+     false,' > "$HOME/.claude/settings.json"
+run bash "$KIT/bin/check"
+expect "check reads auto-compact off across a line break" 1 "auto-compact is off"
 
 ready_kit commit
 cd "$KIT"
@@ -426,7 +461,7 @@ cd "$REPO"
 ready_kit big
 for _ in $(seq 1 1050); do printf 'word '; done >> "$MASTER"
 run bash "$KIT/bin/check"
-expect "check fails a core file over its limit" 1 "the limit is 1000"
+expect "check fails a core file over its limit" 1 "the limit is 1100"
 
 ready_kit pointer
 printf '\nRead `~/kit/skills/gone/SKILL.md` first.\n' >> "$MASTER"
@@ -519,6 +554,9 @@ rm "$KIT/projects.md"
 mkdir "$KIT/projects.md"
 run bash "$KIT/bin/check"
 expect "check cannot check a project list that is a folder" 2 "CANNOT CHECK"
+
+run bash "$REPO/tests/hooks.sh"
+expect "the Claude Code hooks and bin/offline pass their own tests" 0 "0 failed"
 
 printf '\n%s passed, %s failed\n' "$passed" "$failed"
 [ "$failed" = 0 ]
