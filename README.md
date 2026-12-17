@@ -46,10 +46,12 @@ Nothing in `kit/` is an instruction to an agent working on this repository. It i
 | `projects.md` | one line for each project |
 | `decisions/` | one short file for each decision about the whole PC |
 | `changes/` | one file for each change to the PC and to its apps' settings, with the backup and the undo |
-| `skills/` | setup, build, grilling, review, new-project, stream-project, cull, council (started only by the person, with `/council`) |
+| `skills/` | setup, build, grilling, review, pull-request, new-project, stream-project, cull, council (started only by the person, with `/council`) |
 | `archive/` | everything that was cut or replaced |
 | `bin/check` | fails when the file every thread loads is missing, differs from `core.md` or is not the kit's, the hooks are off, a script is not in the history, Claude Code's own memory is on, auto-compact is off, the kit's Claude Code hooks are missing, a file is over its size limit, or a pointer leads nowhere |
 | `bin/claude-hooks/` | two Claude Code hooks, run from `~/.claude/settings.json`: `ask-with-tool` sends a reply that ends on a question in plain text back once, to be asked with the question tool, because T3 shows such a thread as done; `no-raw-commit` refuses `git add` and `git commit` typed by hand in the kit and the projects |
+| `bin/pr-check` | fails a pull request whose title has no type, whose description keeps Claude Code's footer, has no signature line, is over 400 words, names commit IDs or test counts, or changes what people see without a before and an after picture |
+| `bin/pr-shot` | uploads screenshots to the person's own public `pr-media` repository, making it the first time, and prints the Markdown that shows them in a pull request; refuses for a private project |
 | `bin/offline` | runs a render, a big copy or an install only while the person is not live, asking `bin/live` when the kit has one and the `LIVE` file otherwise |
 | `bin/commit` | saves only the files a thread names, so threads working at once never save each other's half-done work, then sends them to GitHub when there is a remote |
 | `bin/sync`, `bin/hooks/` | copy the committed `core.md` to `~/.claude/CLAUDE.md` after every commit and every pull that brings commits, keeping a hand-edited copy in `archive/replaced/` first |
@@ -70,6 +72,7 @@ Every pull request runs it on Linux and on Windows, under the bash that comes wi
 - The question hook reads the end of the reply only: a question asked earlier in it, or one without a question mark, gets through.
 - The commit hook guards against habit, not against an agent set on getting round it: `eval`, `$(...)`, an encoded PowerShell command or a command over 20,000 characters get through.
 - `bin/check` reads `settings.json` without a JSON parser, which Git for Windows lacks: it checks that each event holds the kit's command, and for `PreToolUse` the matcher too, but not that they sit in the same entry.
+- `bin/pr-check` reads the description's words, not its meaning: it cannot tell a true check from a made-up one, or a picture of the change from any other picture. It finds files people see by their type and a `ui/` folder only.
 - `bin/offline` in a kit without `bin/live` goes by the `LIVE` file alone, as "I'm live" defines it there; a stream started without saying so is not seen.
 
 ## What has not been tried

@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Put screenshots in a pull request: upload each to the person's own public GitHub repository
+# pr-media, made the first time, and print the Markdown to paste into the description:
+#   bash ~/kit/bin/pr-shot OWNER/REPO N "caption" IMAGE ["caption" IMAGE]...
+# N is the PR's number, or its branch name before it is opened. The caption says what to look at,
+# such as "After: each short shows its ID under its name". Images are PNG, JPEG, GIF or WebP, up to
+# 10 MB. A private project is refused: pr-media is public, so its screenshots would be too.
+# Exit: 0 printed.  1 GitHub or an image failed.  2 usage.
+set -u
+[ "$#" -ge 4 ] && [ $(( ($# - 2) % 2 )) -eq 0 ] ||
+  { echo "NOT SENT  usage: pr-shot OWNER/REPO N \"caption\" IMAGE [\"caption\" IMAGE]..." >&2; exit 2; }
+repo="$1" pr="$2"
+shift 2
+case "$repo" in */*) ;; *) echo "NOT SENT  $repo is not OWNER/REPO" >&2; exit 2 ;; esac
+case "$pr" in '' | *[!A-Za-z0-9._/-]*) echo "NOT SENT  $pr is not a PR number or branch name" >&2; exit 2 ;; esac
+command -v gh >/dev/null 2>&1 || { echo "NOT SENT  the gh command is not here" >&2; exit 1; }
+
+# Every image is checked before anything is sent.
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i += 2)); do
+  caption="${args[i]}" image="${args[i + 1]}"
+  [ -n "$caption" ] || { echo "NOT SENT  every image needs a caption saying what to look at" >&2; exit 2; }
+  [ -f "$image" ] && [ -r "$image" ] || { echo "NOT SENT  $image cannot be read" >&2; exit 1; }
+  case "$(printf '%s' "$image" | tr '[:upper:]' '[:lower:]')" in
+    *.png | *.jpg | *.jpeg | *.gif | *.webp) ;;
+    *) echo "NOT SENT  $image is not a PNG, JPEG, GIF or WebP" >&2; exit 1 ;;
+  esac
+  size="$(wc -c < "$image" | tr -d ' ')"
+  [ "$size" -le 10485760 ] || { echo "NOT SENT  $image is over GitHub's 10 MB for an image" >&2; exit 1; }
+done
+
+private="$(gh api "repos/$repo" --jq .private 2>&1)" ||
+  { echo "NOT SENT  GitHub did not give $repo: $private" >&2; exit 1; }
+[ "$private" = false ] ||
+  { echo "NOT SENT  $repo is private, and pr-media is public. Ask the person where its screenshots should go." >&2; exit 1; }
+login="$(gh api user --jq .login 2>&1)" || { echo "NOT SENT  gh is not signed in: $login" >&2; exit 1; }
+media="$login/pr-media"
+if media_private="$(gh api "repos/$media" --jq .private 2>/dev/null)"; then
+  [ "$media_private" = false ] ||
+    { echo "NOT SENT  $media is private, so its pictures would show broken on the pull request. Ask the person." >&2; exit 1; }
+else
+  made="$(gh repo create "$media" --public --description "Screenshots for pull requests" 2>&1)" ||
+    { echo "NOT SENT  could not make $media: $made" >&2; exit 1; }
+  echo "made the public repository $media for screenshots; say so in the recap" >&2
+fi
+branch="$(gh api "repos/$media" --jq .default_branch 2>/dev/null)"
+[ -n "$branch" ] || branch=main
+
+tmp="$(mktemp)" || exit 1
+trap 'rm -f "$tmp"' EXIT
+for ((i = 0; i < ${#args[@]}; i += 2)); do
+  caption="${args[i]}" image="${args[i + 1]}"
+  hash="$(sha256sum "$image" | cut -c1-12)"
+  name="${image##*[/\\]}"  # the file's own name: no folder, which could hold a Windows user name
+  name="$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '-')"
+  path="${repo#*/}/${pr//\//-}/$hash-$name"
+  if ! gh api "repos/$media/contents/$path" --jq .sha >/dev/null 2>&1; then
+    # The image goes in a file, not on the command line, which Windows caps at 32,000 characters.
+    { printf '{"message":"screenshot","content":"'; base64 < "$image" | tr -d '\r\n'; printf '"}'; } > "$tmp"
+    sent="$(gh api -X PUT "repos/$media/contents/$path" --input "$tmp" --jq .content.path 2>&1)" ||
+      { echo "NOT SENT  $image: $sent" >&2; exit 1; }
+  fi
+  printf '%s\n![%s](https://github.com/%s/blob/%s/%s?raw=true)\n\n' "$caption" "$caption" "$media" "$branch" "$path"
+done
