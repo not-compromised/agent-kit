@@ -558,5 +558,8 @@ expect "check cannot check a project list that is a folder" 2 "CANNOT CHECK"
 run bash "$REPO/tests/hooks.sh"
 expect "the Claude Code hooks and bin/offline pass their own tests" 0 "0 failed"
 
+run bash "$REPO/tests/pr.sh"
+expect "bin/pr-check and bin/pr-shot pass their own tests" 0 "0 failed"
+
 printf '\n%s passed, %s failed\n' "$passed" "$failed"
 [ "$failed" = 0 ]

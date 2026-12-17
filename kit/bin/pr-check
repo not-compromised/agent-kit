@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Check a pull request's title and description against skills/pull-request/SKILL.md:
+#   bash ~/kit/bin/pr-check OWNER/REPO N                          a PR already open
+#   bash ~/kit/bin/pr-check --title TITLE --body FILE [--base BRANCH]
+# The second form runs in the project folder before the PR is opened, against the files the branch
+# changes from BRANCH (default: the remote's main branch).
+# Exit: 0 passed.  1 a rule failed (each on a FAIL line).  2 cannot check (each on a CANNOT CHECK line).
+set -u
+title="" body_file="" base="" pr="" repo=""
+usage() { echo "CANNOT CHECK  usage: pr-check OWNER/REPO N, or pr-check --title TITLE --body FILE [--base BRANCH]"; exit 2; }
+case "${1:-}" in
+  --title | --body | --base)
+    while [ "$#" -gt 0 ]; do
+      [ "$#" -ge 2 ] || usage
+      case "$1" in
+        --title) title="$2" ;;
+        --body) body_file="$2" ;;
+        --base) base="$2" ;;
+        *) usage ;;
+      esac
+      shift 2
+    done
+    [ -n "$title" ] && [ -n "$body_file" ] || usage
+    [ -r "$body_file" ] || { echo "CANNOT CHECK  $body_file cannot be read"; exit 2; }
+    body="$(cat "$body_file")"
+    if [ -z "$base" ]; then
+      base="$(git rev-parse --abbrev-ref origin/HEAD 2>/dev/null)" || base="origin/main"
+    fi
+    files="$(git diff --name-only --no-renames "$base...HEAD" 2>/dev/null)" ||
+      { echo "CANNOT CHECK  git cannot compare this folder with $base. Run it in the project folder, or name the branch with --base."; exit 2; }
+    ;;
+  */*)
+    [ "$#" -eq 2 ] || usage
+    repo="$1" pr="$2"
+    case "$pr" in '' | *[!0-9]*) usage ;; esac
+    command -v gh >/dev/null 2>&1 || { echo "CANNOT CHECK  the gh command is not here"; exit 2; }
+    title="$(gh pr view "$pr" --repo "$repo" --json title --jq .title 2>&1)" &&
+      body="$(gh pr view "$pr" --repo "$repo" --json body --jq .body 2>&1)" &&
+      files="$(gh pr view "$pr" --repo "$repo" --json files --jq '.files[].path' 2>&1)" ||
+      { echo "CANNOT CHECK  GitHub did not give $repo #$pr: ${title:-}${body:-}${files:-}"; exit 2; }
+    ;;
+  *) usage ;;
+esac
+
+fails=0
+fail() { printf 'FAIL  %s\n' "$*"; fails=$((fails + 1)); }
+ok() { printf 'ok    %s\n' "$*"; }
+title="${title//$'\r'/}"
+body="${body//$'\r'/}"
+files="${files//$'\r'/}"
+
+# Title: type(scope): outcome.
+if printf '%s' "$title" | grep -Eq '^(feat|fix|perf|docs|ci|chore|refactor|test|build|revert)(\([a-z0-9][a-z0-9._/-]*\))?!?: [^ ]'; then
+  if [ "${#title}" -gt 100 ]; then fail "the title is ${#title} characters; keep it under 80"; else ok "title"; fi
+else
+  fail "the title does not start with a type, such as \"feat(clips): \" or \"fix: \""
+fi
+
+# The prose GitHub shows: the lines outside code fences.
+prose="$(printf '%s\n' "$body" | awk '/^ {0,3}(```|~~~)/ { fence = !fence; next } !fence')"
+last="$(printf '%s\n' "$body" | awk 'NF { line = $0 } END { print line }')"
+
+if printf '%s\n' "$body" | grep -Eiq 'Generated with \[?Claude Code|Co-Authored-By: Claude'; then
+  fail "the tool's own footer (\"Generated with Claude Code\") is still in it; take it out and end with the signature"
+else
+  ok "no tool footer"
+fi
+if printf '%s' "$last" | grep -Eq '^[A-Z][[:alnum:]._-]*( [[:alnum:]._-]+)* (orchestrating .+ subagents? )?via [^[:space:]].*$'; then
+  ok "signature"
+else
+  fail "it does not end with the signature line, such as \"Claude Opus 5.5 via T3 Code\""
+fi
+
+# The closing lines (Closes, Depends on, a review line and the signature) are not counted.
+words="$(printf '%s\n' "$body" | awk -v last="$last" '$0 != last' |
+  grep -Eiv '^(Closes |Fixes |Resolves |Depends on:|Repairs:|CI batch:|Reviewed with )' | wc -w | tr -d ' ')"
+if [ "$words" -gt 400 ]; then fail "it is $words words; the limit is 400. Cut what the reader does not need."; else ok "$words words"; fi
+
+# Facts that go stale on the next push. Links are left out: a screenshot link holds a commit ID.
+nolinks="$(printf '%s\n' "$prose" | sed -E 's#https?://[^ )>"]+##g')"
+ids="$(printf '%s\n' "$nolinks" | grep -Eo '(^|[^[:alnum:]])[0-9a-f]{7,40}([^[:alnum:]]|$)' | grep -Eo '[0-9a-f]{7,40}' | grep '[a-f]' | grep '[0-9]' | sort -u | tr '\n' ' ')"
+counts="$(printf '%s\n' "$nolinks" | grep -Eio '(^|[^[:alnum:]])[0-9]+ (passing |unit )?tests?([^[:alnum:]]|$)' | sed -E 's/^[^0-9]*//; s/[^[:alnum:]]$//' | sort -u | tr '\n' ' ')"
+if [ -n "$ids$counts" ]; then
+  fail "it names ${ids:+commit ${ids% }}${ids:+${counts:+ and }}${counts:+\"${counts% }\"}, which go stale on the next push. Say what was checked and seen instead."
+else
+  ok "no commit IDs or test counts"
+fi
+
+# Screenshots, when a file people see changes.
+seen="$(printf '%s\n' "$files" |
+  grep -Ei '\.(tsx|jsx|vue|svelte|astro|css|scss|sass|less|html?|qml|swift|xib|storyboard)$|(^|/)ui/' |
+  grep -Eiv '(^|/)(__tests__|__snapshots__|tests?|e2e)/|\.(test|spec|stories)\.[^/.]+$' | head -3 | tr '\n' ' ')"
+if [ -n "$seen" ]; then
+  shots="$(printf '%s\n' "$prose" |
+    grep -Eo '!\[[^]]*\]\(<?https://[^) >]+|<img[^>]* src="https://[^"]+' | grep -Eo 'https://[^) >"]+' | sort -u)"
+  pictures="$(printf '%s\n' "$shots" | grep -c .)"
+  clips="$(printf '%s\n' "$shots" | sed -E 's/[?#].*//' | grep -Eic '\.(webp|gif)$')"
+  if [ "$pictures" -ge 2 ] || [ "$clips" -ge 1 ]; then
+    ok "screenshots"
+  else
+    fail "it changes what people see (${seen% }) but shows $pictures picture(s): put in a before and an after screenshot with bin/pr-shot"
+  fi
+fi
+
+if [ "$fails" -gt 0 ]; then
+  echo "check failed: $fails problem(s)"
+  exit 1
+fi
+echo "check passed"

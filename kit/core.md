@@ -64,6 +64,7 @@ End every task with five short parts, about 120 words: what now works; where it 
 | changing anything, building an app, or fixing something broken | `~/kit/skills/build/SKILL.md` |
 | an idea with decisions only I can make, or "grill me" | `~/kit/skills/grilling/SKILL.md` |
 | asking for a review, or giving one | `~/kit/skills/review/SKILL.md` |
+| opening, updating or commenting on a pull request | `~/kit/skills/pull-request/SKILL.md` |
 | starting a project or an app | `~/kit/skills/new-project/SKILL.md` |
 | "cull", or a file over its size limit | `~/kit/skills/cull/SKILL.md` |
 | "set up" | `~/kit/skills/setup/SKILL.md` |
