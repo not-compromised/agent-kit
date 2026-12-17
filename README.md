@@ -28,6 +28,14 @@ It has to be a new thread. A thread is given `~/.claude/CLAUDE.md` only when it 
 
 When the person runs Claude Code on a second PC, put their kit on GitHub as a private repository and give the first PC's `~/kit` that remote. On the second PC, clone it into `~/kit`, run `git config core.hooksPath bin/hooks` and `bash ~/kit/bin/sync`, turn the memory off as in step 5, and add it to T3 as a project. Agents save with `bin/commit`, which brings in the other PC's commits and sends its own, and every commit, and every pull that brings commits, updates the file threads load with the committed `core.md`.
 
+## Updating an installed kit
+
+An installed kit is the person's own history, not connected to this repository, so nothing here reaches it by itself. To bring a change across, open a thread in the person's kit project and give the agent this:
+
+> Update my kit from https://github.com/not-compromised/agent-kit. Clone it into a scratch folder. For each file under its `kit/` folder that differs from `~/kit`, show me what changes. Copy in new files. For a file I have changed myself, keep my lines and add the new ones, and ask me when they clash. A change to `core.md` needs my yes to the words, and its old copy goes into `~/kit/archive/` first. Save with `bin/commit`, run `bin/check`, then delete the scratch folder.
+
+`bin/commit` copies the new `core.md` into place, and with a GitHub remote sends it to the person's other PCs. Threads already open keep the old rules; new threads get the new ones.
+
 ## What is in here
 
 - `kit/` is what gets installed. It becomes the other person's kit folder.
@@ -46,7 +54,7 @@ Nothing in `kit/` is an instruction to an agent working on this repository. It i
 | `projects.md` | one line for each project |
 | `decisions/` | one short file for each decision about the whole PC |
 | `changes/` | one file for each change to the PC and to its apps' settings, with the backup and the undo |
-| `skills/` | setup, build, grilling, review, new-project, stream-project, cull, council (started only by the person, with `/council`) |
+| `skills/` | setup, build, grilling, review, pull-request, new-project, stream-project, cull, council (started only by the person, with `/council`) |
 | `archive/` | everything that was cut or replaced |
 | `bin/check` | fails when the file every thread loads is missing, differs from `core.md` or is not the kit's, the hooks are off, a script is not in the history, Claude Code's own memory is on, auto-compact is off, the kit's Claude Code hooks are missing, a file is over its size limit, or a pointer leads nowhere |
 | `bin/claude-hooks/` | two Claude Code hooks, run from `~/.claude/settings.json`: `ask-with-tool` sends a reply that ends on a question in plain text back once, to be asked with the question tool, because T3 shows such a thread as done; `no-raw-commit` refuses `git add` and `git commit` typed by hand in the kit and the projects |
