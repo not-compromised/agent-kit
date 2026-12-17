@@ -53,6 +53,7 @@ check "one short clip stands in for the pair" seen "$T" "$(printf '![Clip](https
 check "a local picture path shows nothing on GitHub" seen "$T" "$(printf '![a](/tmp/a.png)\n![b](/tmp/b.png)\n\n%s\n' "$SIGN")" 1 "shows 0 picture"
 check "a script-only change needs no pictures" unseen "$T" "$(printf 'It changed.\n\n%s\n' "$SIGN")" 0 "check passed"
 check "a commit ID and a test count fail" unseen "$T" "$(printf 'Rebased on 2efd1c6; 282 tests pass.\n\n%s\n' "$SIGN")" 1 "commit 2efd1c6 and \"282 tests\""
+check "a commit ID in inline code fails too" unseen "$T" "$(printf 'Rebased on `2efd1c6`.\n\n%s\n' "$SIGN")" 1 "commit 2efd1c6"
 check "a word that only looks like hex passes" unseen "$T" "$(printf 'The cafebabe and deadbeef words, and 2 shorts.\n\n%s\n' "$SIGN")" 0 "check passed"
 check "a commit ID in a code block is left alone" unseen "$T" "$(printf 'Run:\n\n```\ngit show 2efd1c6\n```\n\n%s\n' "$SIGN")" 0 "check passed"
 check "closing lines are not counted" unseen "$T" "$(for i in $(seq 1 395); do printf 'word '; done; printf '\n\nCloses #4\nReviewed with review-loop: 1 round, gate Opus 5.5, verdict approved\n%s\n' "$SIGN")" 0 "395 words"

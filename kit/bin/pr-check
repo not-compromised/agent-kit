@@ -66,8 +66,9 @@ else
   ok "title"
 fi
 
-# The prose GitHub shows: the lines outside code fences, without inline code.
-prose="$(printf '%s\n' "$body" | awk '/^ {0,3}(```|~~~)/ { fence = !fence; next } !fence' | sed -E 's/`[^`]*`//g')"
+# The lines outside code fences; prose also drops inline code, which only quotes.
+unfenced="$(printf '%s\n' "$body" | awk '/^ {0,3}(```|~~~)/ { fence = !fence; next } !fence')"
+prose="$(printf '%s\n' "$unfenced" | sed -E 's/`[^`]*`//g')"
 last="$(printf '%s\n' "$body" | awk 'NF { line = $0 } END { print line }')"
 
 if printf '%s\n' "$prose" | grep -Eiq 'Generated with \[?Claude Code|Co-Authored-By: Claude'; then
@@ -87,7 +88,8 @@ words="$(printf '%s\n' "$body" | awk -v last="$last" '$0 != last' |
 if [ "$words" -gt 400 ]; then fail "it is $words words; the limit is 400. Cut what the reader does not need."; else ok "$words words"; fi
 
 # Facts that go stale on the next push. Links are left out: a screenshot link holds a commit ID.
-nolinks="$(printf '%s\n' "$prose" | sed -E 's#https?://[^ )>"]+##g')"
+# A commit ID in inline code is still stale.
+nolinks="$(printf '%s\n' "$unfenced" | sed -E 's#https?://[^ )>"]+##g')"
 ids="$(printf '%s\n' "$nolinks" | grep -Eo '(^|[^[:alnum:]#-])[0-9a-f]{7,40}([^[:alnum:]-]|$)' | grep -Eo '[0-9a-f]{7,40}' | grep '[a-f]' | grep '[0-9]' | sort -u | tr '\n' ' ')"
 counts="$(printf '%s\n' "$nolinks" | grep -Eio '(^|[^[:alnum:]])[0-9]+ ((passing |unit )?tests?|passed)([^[:alnum:]]|$)' | sed -E 's/^[^0-9]*//; s/[^[:alnum:]]$//' | sort -u | tr '\n' ' ')"
 if [ -n "$ids$counts" ]; then
