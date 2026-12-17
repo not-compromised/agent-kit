@@ -39,7 +39,7 @@ Before you open the pull request, in the project folder:
 
     bash ~/kit/bin/pr-check --title "feat(clips): every short shows an ID" --body description.md
 
-Then open it with `gh pr create --title "..." --body-file description.md`. After every push, read the description again, fix whatever is no longer true, and run `bash ~/kit/bin/pr-check OWNER/REPO N`. Each FAIL line says what to fix. If the check is wrong about something, say so in the recap; never write around it.
+Then open it with `gh pr create --title "..." --body-file description.md`. After every push, read the description again, fix whatever is no longer true, and run `bash ~/kit/bin/pr-check OWNER/REPO N`. For a project that writes titles its own way, add `--any-title` to both. Each FAIL line says what to fix. If the check is wrong about something, say so in the recap; never write around it.
 
 ## Comments
 

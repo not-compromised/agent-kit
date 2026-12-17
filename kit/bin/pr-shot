@@ -35,7 +35,10 @@ private="$(gh api "repos/$repo" --jq .private 2>&1)" ||
   { echo "NOT SENT  $repo is private, and pr-media is public. Ask the person where its screenshots should go." >&2; exit 1; }
 login="$(gh api user --jq .login 2>&1)" || { echo "NOT SENT  gh is not signed in: $login" >&2; exit 1; }
 media="$login/pr-media"
-if ! gh api "repos/$media" --jq .name >/dev/null 2>&1; then
+if media_private="$(gh api "repos/$media" --jq .private 2>/dev/null)"; then
+  [ "$media_private" = false ] ||
+    { echo "NOT SENT  $media is private, so its pictures would show broken on the pull request. Ask the person." >&2; exit 1; }
+else
   made="$(gh repo create "$media" --public --description "Screenshots for pull requests" 2>&1)" ||
     { echo "NOT SENT  could not make $media: $made" >&2; exit 1; }
   echo "made the public repository $media for screenshots; say so in the recap" >&2
@@ -48,7 +51,8 @@ trap 'rm -f "$tmp"' EXIT
 for ((i = 0; i < ${#args[@]}; i += 2)); do
   caption="${args[i]}" image="${args[i + 1]}"
   hash="$(sha256sum "$image" | cut -c1-12)"
-  name="$(basename "$image" | tr -c 'A-Za-z0-9._\n-' '-')"
+  name="${image##*[/\\]}"  # the file's own name: no folder, which could hold a Windows user name
+  name="$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '-')"
   path="${repo#*/}/${pr//\//-}/$hash-$name"
   if ! gh api "repos/$media/contents/$path" --jq .sha >/dev/null 2>&1; then
     # The image goes in a file, not on the command line, which Windows caps at 32,000 characters.

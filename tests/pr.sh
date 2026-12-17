@@ -33,9 +33,10 @@ good() {
 }
 
 check() { # name branch title body want-code want-text
-  local out code
+  local out code extra=""
+  case "$1" in *--any-title*) extra=--any-title ;; esac
   printf '%s' "$4" > "$W/body.md"
-  out="$(cd "$P" && git checkout -q "$2" && bash "$CHECK" --title "$3" --body "$W/body.md" --base main 2>&1)"; code=$?
+  out="$(cd "$P" && git checkout -q "$2" && bash "$CHECK" --title "$3" --body "$W/body.md" --base main $extra 2>&1)"; code=$?
   if [ "$code" = "$5" ] && printf '%s' "$out" | grep -qF -- "$6"; then ok "pr-check: $1"; else bad "pr-check: $1" "wanted $5 and \"$6\", got $code: $out"; fi
 }
 T="feat(clips): every short shows an ID"
@@ -55,6 +56,10 @@ check "a commit ID and a test count fail" unseen "$T" "$(printf 'Rebased on 2efd
 check "a word that only looks like hex passes" unseen "$T" "$(printf 'The cafebabe and deadbeef words, and 2 shorts.\n\n%s\n' "$SIGN")" 0 "check passed"
 check "a commit ID in a code block is left alone" unseen "$T" "$(printf 'Run:\n\n```\ngit show 2efd1c6\n```\n\n%s\n' "$SIGN")" 0 "check passed"
 check "closing lines are not counted" unseen "$T" "$(for i in $(seq 1 395); do printf 'word '; done; printf '\n\nCloses #4\nReviewed with review-loop: 1 round, gate Opus 5.5, verdict approved\n%s\n' "$SIGN")" 0 "395 words"
+check "a title in the project's own style passes with --any-title" unseen "Add an ID to every short" "$(printf 'It changed.\n\n%s\n' "$SIGN")" 0 "check passed"
+check "a body that names the footer in code is not the footer" unseen "$T" "$(printf 'The check now fails a `Generated with Claude Code` footer.\n\n%s\n' "$SIGN")" 0 "check passed"
+check "a colour is not a commit ID" unseen "$T" "$(printf 'The border is now #ff0000ff.\n\n%s\n' "$SIGN")" 0 "check passed"
+check "a runner's count is a test count" unseen "$T" "$(printf 'All 105 passed.\n\n%s\n' "$SIGN")" 1 "105 passed"
 check "over 400 words fails" unseen "$T" "$(for i in $(seq 1 401); do printf 'word '; done; printf '\n\n%s\n' "$SIGN")" 1 "401 words"
 out="$(cd "$W" && bash "$CHECK" --title "$T" --body "$W/body.md" --base main 2>&1)"; code=$?
 [ "$code" = 2 ] && ok "pr-check: outside a project it cannot check" || bad "pr-check: outside a project" "got $code: $out"
@@ -73,9 +78,9 @@ case "$*" in
   "api repos/o/clips --jq .private") echo false ;;
   "api repos/o/secret --jq .private") echo true ;;
   "api user --jq .login") echo me ;;
-  "api repos/me/pr-media --jq .name") [ -e "$GH/media" ] && echo pr-media || { echo "Not Found" >&2; exit 1; } ;;
+  "api repos/me/pr-media --jq .private") [ -e "$GH/media" ] && cat "$GH/media" || { echo "Not Found" >&2; exit 1; } ;;
   "api repos/me/pr-media --jq .default_branch") echo main ;;
-  "repo create me/pr-media --public "*) touch "$GH/media" ;;
+  "repo create me/pr-media --public "*) echo false > "$GH/media" ;;
   "api repos/me/pr-media/contents/"*" --jq .sha") [ -e "$GH/sent-${2##*/}" ] && echo abc || exit 1 ;;
   "api -X PUT repos/me/pr-media/contents/"*) cp "$6" "$GH/sent-${4##*/}"; echo "${4#repos/me/pr-media/contents/}" ;;
   *) echo "unexpected: $*" >&2; exit 1 ;;
@@ -114,6 +119,18 @@ out="$(PATH="$FAKE" bash "$SHOT" o/clips 3 "Before: names only" "$W/before.png" 
 : > "$GH/log"
 out="$(PATH="$FAKE" bash "$SHOT" o/secret 3 "Before" "$W/before.png" 2>&1)"; code=$?
 [ "$code" = 1 ] && printf '%s' "$out" | grep -q "private" && ! grep -q 'PUT' "$GH/log" && ok "pr-shot: refuses a private project" || bad "pr-shot: private" "got $code: $out"
+# A Windows path's folders never reach the public file name. Git for Windows cannot make such a file.
+if [ "$(uname -s | cut -c1-5)" != MINGW ] && [ "$(uname -s | cut -c1-4)" != MSYS ]; then
+  printf '\x89PNG win\n' > "$W/Users\\someone\\shot.png"
+  out="$(PATH="$FAKE" bash "$SHOT" o/clips 3 "After" "$W/Users\\someone\\shot.png" 2>&1)"; code=$?
+  [ "$code" = 0 ] && printf '%s' "$out" | grep -q -- '-shot.png?raw=true)' && ! printf '%s' "$out" | grep -q someone &&
+    ok "pr-shot: a backslash folder stays out of the name" || bad "pr-shot: backslash folder" "got $code: $out"
+fi
+echo true > "$GH/media"; : > "$GH/log"
+printf '\x89PNG another\n' > "$W/new.png"
+out="$(PATH="$FAKE" bash "$SHOT" o/clips 3 "Before" "$W/new.png" 2>&1)"; code=$?
+[ "$code" = 1 ] && printf '%s' "$out" | grep -q "would show broken" && ! grep -q 'PUT' "$GH/log" && ok "pr-shot: refuses a private pr-media" || bad "pr-shot: private pr-media" "got $code: $out"
+echo false > "$GH/media"
 printf 'text\n' > "$W/notes.txt"
 out="$(PATH="$FAKE" bash "$SHOT" o/clips 3 "Before" "$W/before.png" "After" "$W/notes.txt" 2>&1)"; code=$?
 [ "$code" = 1 ] && printf '%s' "$out" | grep -q "not a PNG" && ok "pr-shot: checks every image before sending any" || bad "pr-shot: not an image" "got $code: $out"

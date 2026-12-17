@@ -1,13 +1,19 @@
 #!/usr/bin/env bash
 # Check a pull request's title and description against skills/pull-request/SKILL.md:
-#   bash ~/kit/bin/pr-check OWNER/REPO N                          a PR already open
-#   bash ~/kit/bin/pr-check --title TITLE --body FILE [--base BRANCH]
+#   bash ~/kit/bin/pr-check OWNER/REPO N [--any-title]              a PR already open
+#   bash ~/kit/bin/pr-check --title TITLE --body FILE [--base BRANCH] [--any-title]
 # The second form runs in the project folder before the PR is opened, against the files the branch
-# changes from BRANCH (default: the remote's main branch).
+# changes from BRANCH (default: the remote's main branch). --any-title is for a project that writes
+# its titles its own way: the title is then not checked for a type.
 # Exit: 0 passed.  1 a rule failed (each on a FAIL line).  2 cannot check (each on a CANNOT CHECK line).
 set -u
-title="" body_file="" base="" pr="" repo=""
-usage() { echo "CANNOT CHECK  usage: pr-check OWNER/REPO N, or pr-check --title TITLE --body FILE [--base BRANCH]"; exit 2; }
+title="" body_file="" base="" pr="" repo="" any_title=""
+args=()
+for arg in "$@"; do
+  if [ "$arg" = --any-title ]; then any_title=1; else args+=("$arg"); fi
+done
+set -- "${args[@]+"${args[@]}"}"
+usage() { echo "CANNOT CHECK  usage: pr-check OWNER/REPO N, or pr-check --title TITLE --body FILE [--base BRANCH], either with --any-title for a project with its own title style"; exit 2; }
 case "${1:-}" in
   --title | --body | --base)
     while [ "$#" -gt 0 ]; do
@@ -50,17 +56,21 @@ body="${body//$'\r'/}"
 files="${files//$'\r'/}"
 
 # Title: type(scope): outcome.
-if printf '%s' "$title" | grep -Eq '^(feat|fix|perf|docs|ci|chore|refactor|test|build|revert)(\([a-z0-9][a-z0-9._/-]*\))?!?: [^ ]'; then
-  if [ "${#title}" -gt 100 ]; then fail "the title is ${#title} characters; keep it under 80"; else ok "title"; fi
+if [ -z "$title" ]; then
+  fail "the title is empty"
+elif [ "${#title}" -gt 100 ]; then
+  fail "the title is ${#title} characters; the limit is 100, and under 80 reads best"
+elif [ -z "$any_title" ] && ! printf '%s' "$title" | grep -Eq '^(feat|fix|perf|docs|ci|chore|refactor|test|build|revert)(\([a-z0-9][a-z0-9._/-]*\))?!?: [^ ]'; then
+  fail "the title does not start with a type, such as \"feat(clips): \" or \"fix: \". If the project writes titles its own way, run this again with --any-title."
 else
-  fail "the title does not start with a type, such as \"feat(clips): \" or \"fix: \""
+  ok "title"
 fi
 
-# The prose GitHub shows: the lines outside code fences.
-prose="$(printf '%s\n' "$body" | awk '/^ {0,3}(```|~~~)/ { fence = !fence; next } !fence')"
+# The prose GitHub shows: the lines outside code fences, without inline code.
+prose="$(printf '%s\n' "$body" | awk '/^ {0,3}(```|~~~)/ { fence = !fence; next } !fence' | sed -E 's/`[^`]*`//g')"
 last="$(printf '%s\n' "$body" | awk 'NF { line = $0 } END { print line }')"
 
-if printf '%s\n' "$body" | grep -Eiq 'Generated with \[?Claude Code|Co-Authored-By: Claude'; then
+if printf '%s\n' "$prose" | grep -Eiq 'Generated with \[?Claude Code|Co-Authored-By: Claude'; then
   fail "the tool's own footer (\"Generated with Claude Code\") is still in it; take it out and end with the signature"
 else
   ok "no tool footer"
@@ -78,8 +88,8 @@ if [ "$words" -gt 400 ]; then fail "it is $words words; the limit is 400. Cut wh
 
 # Facts that go stale on the next push. Links are left out: a screenshot link holds a commit ID.
 nolinks="$(printf '%s\n' "$prose" | sed -E 's#https?://[^ )>"]+##g')"
-ids="$(printf '%s\n' "$nolinks" | grep -Eo '(^|[^[:alnum:]])[0-9a-f]{7,40}([^[:alnum:]]|$)' | grep -Eo '[0-9a-f]{7,40}' | grep '[a-f]' | grep '[0-9]' | sort -u | tr '\n' ' ')"
-counts="$(printf '%s\n' "$nolinks" | grep -Eio '(^|[^[:alnum:]])[0-9]+ (passing |unit )?tests?([^[:alnum:]]|$)' | sed -E 's/^[^0-9]*//; s/[^[:alnum:]]$//' | sort -u | tr '\n' ' ')"
+ids="$(printf '%s\n' "$nolinks" | grep -Eo '(^|[^[:alnum:]#-])[0-9a-f]{7,40}([^[:alnum:]-]|$)' | grep -Eo '[0-9a-f]{7,40}' | grep '[a-f]' | grep '[0-9]' | sort -u | tr '\n' ' ')"
+counts="$(printf '%s\n' "$nolinks" | grep -Eio '(^|[^[:alnum:]])[0-9]+ ((passing |unit )?tests?|passed)([^[:alnum:]]|$)' | sed -E 's/^[^0-9]*//; s/[^[:alnum:]]$//' | sort -u | tr '\n' ' ')"
 if [ -n "$ids$counts" ]; then
   fail "it names ${ids:+commit ${ids% }}${ids:+${counts:+ and }}${counts:+\"${counts% }\"}, which go stale on the next push. Say what was checked and seen instead."
 else
