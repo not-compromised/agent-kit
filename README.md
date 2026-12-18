@@ -39,9 +39,9 @@ A kit does not follow this repository by itself. When it changes, the person say
 - `rig.md`, `projects.md` and everything not in this repository's `kit` folder are never touched.
 - `core.md` is only shown: it changes with the person's yes to the words, the way it says.
 
-It changes nothing until it is run again with `--apply`. A file it cannot write is shown as FAILED and left as it was. Once every CONFLICT, CORE and FAILED line is settled, `--done` records the version `--apply` used. Save the files it names with `bin/commit`.
+It changes nothing until it is run again with `--apply`. A file it cannot write is shown as FAILED and left whole; `--apply` runs again once it is free. An update `--apply` started is finished at the same version of this repository, even if it has moved on. Once every CONFLICT and CORE line is settled with the person, `--done` checks that nothing it should take is still missing and records that version. Save the files it names with `bin/commit`.
 
-A kit set up before `bin/update` existed has neither the script nor `UPSTREAM`. Its agent first copies `kit/bin/update` from this repository into `~/kit/bin/`, then runs it as above. With no record of where the kit started, that first update shows every file that differs, and core.md as a whole, once. A file the person had deliberately removed comes back as ADDED and can be removed again. After `--done`, later updates sort themselves.
+A kit set up before `bin/update` existed has neither the script nor `UPSTREAM`. Its agent first copies `kit/bin/update` from this repository into `~/kit/bin/`, then runs it as above. With no record of where the kit started, that first update shows every file that differs once, and asks for core.md to be compared by hand. A file the person had deliberately removed comes back as ADDED and can be removed again. After `--done`, later updates sort themselves.
 
 ## What is in here
 
