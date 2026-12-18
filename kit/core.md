@@ -68,6 +68,7 @@ End every task with five short parts, about 120 words: what now works; where it 
 | starting a project or an app | `~/kit/skills/new-project/SKILL.md` |
 | "cull", or a file over its size limit | `~/kit/skills/cull/SKILL.md` |
 | "set up" | `~/kit/skills/setup/SKILL.md` |
+| "update the kit", or word that agent-kit changed | run `bash ~/kit/bin/update` and do what it prints |
 | touching the PC, or running commands on it | `~/kit/rig.md` |
 
 ## Projects

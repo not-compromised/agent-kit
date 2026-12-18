@@ -15,7 +15,7 @@ Change nothing on the PC beyond these steps.
    - If `~/kit` already exists, stop and tell the person. Never overwrite it.
    - If there is no `.claude` folder in the home folder, Claude Code has not been run for this user. Stop and say so.
    - If `~/.claude/CLAUDE.md` exists and is not empty, read it. If it holds a password, a key or a token, do not show it or copy it: tell the person it is there and ask them to take it out. Otherwise tell them what it says and ask what to keep. Go on only with their yes.
-3. Clone this repository into a scratch folder and copy its `kit` folder to `~/kit`.
+3. Clone this repository into a scratch folder and copy its `kit` folder to `~/kit`. Write the scratch clone's commit (`git rev-parse HEAD` there) into `~/kit/UPSTREAM`, so `bin/update` knows which version the kit started from.
 4. If there was an old `~/.claude/CLAUDE.md`, move it into `~/kit/archive/replaced/`, which the kit's history leaves out. Add the lines the person wanted kept under a heading of their own at the end of `~/kit/core.md`. `core.md` is the master copy: from now on it is edited there, and `bin/sync` copies it to `~/.claude/CLAUDE.md`, which Claude Code loads into every thread.
 5. Turn off Claude Code's own memory, so facts go into the kit instead of a folder only one thread reads: copy `~/.claude/settings.json` into `~/kit/backups/` if it exists, then set `"autoMemoryEnabled": false` in it, keeping everything else. In the same file, add the kit's two hooks and take out `"autoCompactEnabled": false`, the way the setup skill (`kit/skills/setup/SKILL.md`, step 2) shows.
 6. In `~/kit`, run `git init`, then `git config core.hooksPath bin/hooks`, then commit everything. This is the person's own history. Do not connect it to this repository. If Git does not know who they are, ask what name and email to use and set them for this folder only. The hooks run `bin/sync` after every commit and pull, so the first commit puts `core.md` where threads load it.
@@ -27,6 +27,19 @@ It has to be a new thread. A thread is given `~/.claude/CLAUDE.md` only when it 
 ## More than one PC
 
 When the person runs Claude Code on a second PC, put their kit on GitHub as a private repository and give the first PC's `~/kit` that remote. On the second PC, clone it into `~/kit`, run `git config core.hooksPath bin/hooks` and `bash ~/kit/bin/sync`, turn the memory off as in step 5, and add it to T3 as a project. Agents save with `bin/commit`, which brings in the other PC's commits and sends its own, and every commit, and every pull that brings commits, updates the file threads load with the committed `core.md`.
+
+## Updating a kit
+
+A kit does not follow this repository by itself. When it changes, the person says "update the kit", and their agent runs `bash ~/kit/bin/update`. It fetches this repository and compares each file of its `kit` folder three ways: with the version the kit last matched (in `~/kit/UPSTREAM`) and with the kit's own copy.
+
+- A file only this repository changed is taken, and a new one is added.
+- A file only the kit changed is kept.
+- A file both changed is left as it is and shown, to settle with the person.
+- A file this repository removed moves to the kit's `archive/`.
+- `rig.md`, `projects.md` and everything not in this repository's `kit` folder are never touched.
+- `core.md` is only shown: it changes with the person's yes to the words, the way it says.
+
+It changes nothing until it is run again with `--apply`. Once every CONFLICT and CORE line is settled, `--done <commit>` records the new version. A kit set up before `UPSTREAM` existed has no record, so its first update shows every file that differs, once.
 
 ## What is in here
 
@@ -50,6 +63,7 @@ Nothing in `kit/` is an instruction to an agent working on this repository. It i
 | `archive/` | everything that was cut or replaced |
 | `bin/check` | fails when the file every thread loads is missing, differs from `core.md` or is not the kit's, the hooks are off, a script is not in the history, Claude Code's own memory is on, auto-compact is off, the kit's Claude Code hooks are missing, a file is over its size limit, or a pointer leads nowhere |
 | `bin/claude-hooks/` | two Claude Code hooks, run from `~/.claude/settings.json`: `ask-with-tool` sends a reply that ends on a question in plain text back once, to be asked with the question tool, because T3 shows such a thread as done; `no-raw-commit` refuses `git add` and `git commit` typed by hand in the kit and the projects |
+| `bin/update` | brings the kit up to date with this repository, keeping the person's own changes and files, and shows what needs their say |
 | `bin/pr-check` | fails a pull request whose title has no type, whose description keeps Claude Code's footer, has no signature line, is over 400 words, names commit IDs or test counts, or changes what people see without a before and an after picture |
 | `bin/pr-shot` | uploads screenshots to the person's own public `pr-media` repository, making it the first time, and prints the Markdown that shows them in a pull request; refuses for a private project |
 | `bin/offline` | runs a render, a big copy or an install only while the person is not live, asking `bin/live` when the kit has one and the `LIVE` file otherwise |

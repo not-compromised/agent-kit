@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# Bring the kit up to date with agent-kit, the kit it was installed from:
+#   bash ~/kit/bin/update              show what would change; changes nothing
+#   bash ~/kit/bin/update --apply      make those changes
+#   bash ~/kit/bin/update --done SHA   once each CONFLICT and CORE line is settled with the person,
+#                                      record that the kit now matches agent-kit at SHA
+# UPSTREAM in the kit holds the agent-kit commit the kit last matched. With it, each file is
+# compared three ways: a file only agent-kit changed is taken, one only this kit changed is kept,
+# and one both changed is left as it is and shown. Without it (a kit set up before this script),
+# every file that differs is shown, once. The person's own files are never touched: rig.md,
+# projects.md, and everything that is not in agent-kit's kit folder. core.md is only shown: it
+# changes with the person's yes to the words. A file agent-kit removed moves to archive/.
+# KIT_UPSTREAM sets where agent-kit is fetched from (tests use a local copy).
+# Exit: 0 nothing left to settle.  1 something to settle (CONFLICT or CORE).  2 nothing done.
+set -u
+URL="${KIT_UPSTREAM:-https://github.com/not-compromised/agent-kit.git}"
+KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)" || { echo "NOT UPDATED  the kit folder could not be found"; exit 2; }
+mode=bad done_sha=""
+case "$#:${1:-}" in
+  0:) mode=show ;;
+  1:--apply) mode=apply ;;
+  2:--done) mode=done done_sha="$2" ;;
+esac
+[ "$mode" = bad ] && { echo "NOT UPDATED  usage: update, update --apply, or update --done SHA"; exit 2; }
+if [ "$mode" = done ]; then
+  case "$done_sha" in *[!0-9a-f]* | '') echo "NOT UPDATED  $done_sha is not a commit"; exit 2 ;; esac
+  [ "${#done_sha}" -eq 40 ] || { echo "NOT UPDATED  give the whole commit, as update printed it"; exit 2; }
+  printf '%s\n' "$done_sha" > "$KIT/UPSTREAM"
+  echo "RECORDED  the kit matches agent-kit at ${done_sha:0:7}. Save UPSTREAM with bin/commit."
+  exit 0
+fi
+
+work="$(mktemp -d)" || { echo "NOT UPDATED  no temp folder"; exit 2; }
+trap 'rm -rf "$work"' EXIT
+git clone -q "$URL" "$work/up" 2>"$work/err" ||
+  { echo "NOT UPDATED  could not fetch agent-kit: $(head -1 "$work/err")"; exit 2; }
+up() { git -C "$work/up" "$@"; }
+new="$(up rev-parse HEAD)"
+base=""
+if [ -r "$KIT/UPSTREAM" ]; then
+  base="$(tr -d '\r\n ' < "$KIT/UPSTREAM")"
+  up cat-file -e "$base^{commit}" 2>/dev/null ||
+    { echo "NOT UPDATED  UPSTREAM names ${base:0:12}, which agent-kit does not have. Ask the person."; exit 2; }
+fi
+if [ "$base" = "$new" ]; then
+  echo "UP TO DATE  the kit matches agent-kit at ${new:0:7}"
+  exit 0
+fi
+
+# The blob of a file: in a commit, or on disk with Windows line ends dropped; empty when absent.
+blob() { up rev-parse -q --verify "$1:kit/$2" 2>/dev/null; }
+local_blob() { [ -f "$KIT/$1" ] && tr -d '\r' < "$KIT/$1" | git hash-object --stdin; }
+owned_by_person() {
+  case "$1" in rig.md | projects.md) return 0 ;; esac
+  return 1
+}
+
+touched=() settle=0 today="$(date +%Y-%m-%d)"
+note() { printf '%-9s %s\n' "$1" "$2"; }
+take() { # path: write agent-kit's new version, with its executable bit
+  mkdir -p "$(dirname "$KIT/$1")"
+  up show "$new:kit/$1" > "$KIT/$1"
+  case "$(up ls-tree "$new" -- "kit/$1")" in 100755*) chmod +x "$KIT/$1" ;; esac
+  touched+=("$1")
+}
+paths="$( { up ls-tree -r --name-only "$new" -- kit; [ -n "$base" ] && up ls-tree -r --name-only "$base" -- kit; } |
+  sed 's#^kit/##' | sort -u)"
+while IFS= read -r p; do
+  [ -n "$p" ] || continue
+  owned_by_person "$p" && continue
+  n="$(blob "$new" "$p")" b="" l="$(local_blob "$p")"
+  [ -n "$base" ] && b="$(blob "$base" "$p")"
+  [ "$l" = "$n" ] && continue
+  if [ "$p" = core.md ]; then
+    note CORE "core.md: agent-kit changed the rules file. Show the person this change and make it only with their yes to the words:"
+    if [ -n "$b" ]; then up diff "$base" "$new" -- kit/core.md | sed 's/^/          /'
+    else up diff --no-index -- "$KIT/core.md" "kit/core.md" 2>/dev/null | sed 's/^/          /'; fi
+    settle=1
+    continue
+  fi
+  if [ -n "$base" ] && [ "$l" = "$b" ]; then
+    if [ -z "$n" ]; then
+      note REMOVED "$p: agent-kit removed it; it moves to archive/removed-by-update/$today/$p"
+      if [ "$mode" = apply ]; then
+        mkdir -p "$(dirname "$KIT/archive/removed-by-update/$today/$p")"
+        mv "$KIT/$p" "$KIT/archive/removed-by-update/$today/$p" && touched+=("$p" "archive/removed-by-update/$today/$p")
+      fi
+    elif [ -z "$l" ]; then
+      note ADDED "$p"; [ "$mode" = apply ] && take "$p"
+    else
+      note UPDATED "$p"; [ "$mode" = apply ] && take "$p"
+    fi
+  elif [ -n "$base" ] && [ "$n" = "$b" ]; then
+    note KEPT "$p: this kit changed it and agent-kit did not, so yours stays"
+  elif [ -z "$base" ] && [ -z "$l" ]; then
+    note ADDED "$p"; [ "$mode" = apply ] && take "$p"
+  elif [ -z "$base" ] && [ -z "$n" ]; then
+    continue  # only in this kit, and there is no record of agent-kit ever having it
+  else
+    if [ -n "$base" ]; then why="both this kit and agent-kit changed it"
+    else why="it differs from agent-kit, and the kit has no record of which side changed it"; fi
+    note CONFLICT "$p: $why. Nothing was changed. Settle it with the person; agent-kit's version:"
+    printf '          git show %s:kit/%s   (in a clone of %s)\n' "${new:0:12}" "$p" "$URL"
+    settle=1
+  fi
+done <<< "$paths"
+
+if [ "$mode" = show ]; then
+  echo "SHOWN     nothing was changed. Run bash ~/kit/bin/update --apply to make the changes above."
+  exit "$settle"
+fi
+if [ "$settle" -eq 0 ]; then
+  printf '%s\n' "$new" > "$KIT/UPSTREAM"
+  touched+=("UPSTREAM")
+  echo "DONE      the kit matches agent-kit at ${new:0:7}."
+else
+  echo "TO SETTLE the CONFLICT and CORE lines above are unchanged. Once each is settled with the person, run: bash ~/kit/bin/update --done $new"
+fi
+if [ "${#touched[@]}" -gt 0 ]; then
+  printf 'SAVE      bash ~/kit/bin/commit "kit update from agent-kit %s"' "${new:0:7}"
+  printf ' %q' "${touched[@]}"
+  printf '\n          then run bash ~/kit/bin/check\n'
+fi
+exit "$settle"
