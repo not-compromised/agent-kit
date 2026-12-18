@@ -2,8 +2,8 @@
 # Bring the kit up to date with agent-kit, the kit it was installed from:
 #   bash ~/kit/bin/update              show what would change; changes nothing
 #   bash ~/kit/bin/update --apply      make those changes
-#   bash ~/kit/bin/update --done SHA   once each CONFLICT and CORE line is settled with the person,
-#                                      record that the kit now matches agent-kit at SHA
+#   bash ~/kit/bin/update --done       once each CONFLICT and CORE line is settled with the person,
+#                                      record that the kit now matches the agent-kit that --apply used
 # UPSTREAM in the kit holds the agent-kit commit the kit last matched. With it, each file is
 # compared three ways: a file only agent-kit changed is taken, one only this kit changed is kept,
 # and one both changed is left as it is and shown. Without it (a kit set up before this script),
@@ -15,18 +15,22 @@
 set -u
 URL="${KIT_UPSTREAM:-https://github.com/not-compromised/agent-kit.git}"
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)" || { echo "NOT UPDATED  the kit folder could not be found"; exit 2; }
-mode=bad done_sha=""
+mode=bad
 case "$#:${1:-}" in
   0:) mode=show ;;
   1:--apply) mode=apply ;;
-  2:--done) mode=done done_sha="$2" ;;
+  1:--done) mode=done ;;
 esac
-[ "$mode" = bad ] && { echo "NOT UPDATED  usage: update, update --apply, or update --done SHA"; exit 2; }
+[ "$mode" = bad ] && { echo "NOT UPDATED  usage: update, update --apply, or update --done"; exit 2; }
+# The commit --apply used but could not record, kept in the kit's own git folder, outside its files.
+gitdir="$(git -C "$KIT" rev-parse --absolute-git-dir 2>/dev/null)" ||
+  { echo "NOT UPDATED  the kit has no history of its own; run bin/check"; exit 2; }
+PENDING="$gitdir/kit-update-pending"
 if [ "$mode" = done ]; then
-  case "$done_sha" in *[!0-9a-f]* | '') echo "NOT UPDATED  $done_sha is not a commit"; exit 2 ;; esac
-  [ "${#done_sha}" -eq 40 ] || { echo "NOT UPDATED  give the whole commit, as update printed it"; exit 2; }
-  printf '%s\n' "$done_sha" > "$KIT/UPSTREAM"
-  echo "RECORDED  the kit matches agent-kit at ${done_sha:0:7}. Save UPSTREAM with bin/commit."
+  done_sha="$(cat "$PENDING" 2>/dev/null)"
+  [ -n "$done_sha" ] || { echo "NOT UPDATED  nothing is waiting: run update --apply first"; exit 2; }
+  printf '%s\n' "$done_sha" > "$KIT/UPSTREAM" && rm -f "$PENDING"
+  echo "RECORDED  the kit matches agent-kit at ${done_sha:0:7}. Save it: bash ~/kit/bin/commit \"kit matches agent-kit ${done_sha:0:7}\" UPSTREAM"
   exit 0
 fi
 
@@ -34,7 +38,7 @@ work="$(mktemp -d)" || { echo "NOT UPDATED  no temp folder"; exit 2; }
 trap 'rm -rf "$work"' EXIT
 git clone -q "$URL" "$work/up" 2>"$work/err" ||
   { echo "NOT UPDATED  could not fetch agent-kit: $(head -1 "$work/err")"; exit 2; }
-up() { git -C "$work/up" "$@"; }
+up() { git -C "$work/up" -c core.quotePath=false "$@"; }
 new="$(up rev-parse HEAD)"
 base=""
 if [ -r "$KIT/UPSTREAM" ]; then
@@ -47,8 +51,11 @@ if [ "$base" = "$new" ]; then
   exit 0
 fi
 
-# The blob of a file: in a commit, or on disk with Windows line ends dropped; empty when absent.
-blob() { up rev-parse -q --verify "$1:kit/$2" 2>/dev/null; }
+# The blob of a file: in a commit, or on disk with Windows line ends dropped; empty when absent or a folder.
+blob() {
+  local id
+  id="$(up rev-parse -q --verify "$1:kit/$2" 2>/dev/null)" && [ "$(up cat-file -t "$id")" = blob ] && printf '%s' "$id"
+}
 local_blob() { [ -f "$KIT/$1" ] && tr -d '\r' < "$KIT/$1" | git hash-object --stdin; }
 owned_by_person() {
   case "$1" in rig.md | projects.md) return 0 ;; esac
@@ -57,9 +64,11 @@ owned_by_person() {
 
 touched=() settle=0 today="$(date +%Y-%m-%d)"
 note() { printf '%-9s %s\n' "$1" "$2"; }
+failed() { note FAILED "$1: could not be written ($2). It is as it was; close what holds it and run update --apply again."; settle=1; }
 take() { # path: write agent-kit's new version, with its executable bit
-  mkdir -p "$(dirname "$KIT/$1")"
-  up show "$new:kit/$1" > "$KIT/$1"
+  if [ -L "$KIT/$1" ]; then failed "$1" "it is a link"; return; fi
+  { mkdir -p "$(dirname "$KIT/$1")" && up show "$new:kit/$1" > "$KIT/$1"; } 2>/dev/null ||
+    { failed "$1" "a folder or the file is in the way, or it is read-only"; return; }
   case "$(up ls-tree "$new" -- "kit/$1")" in 100755*) chmod +x "$KIT/$1" ;; esac
   touched+=("$1")
 }
@@ -72,9 +81,13 @@ while IFS= read -r p; do
   [ -n "$base" ] && b="$(blob "$base" "$p")"
   [ "$l" = "$n" ] && continue
   if [ "$p" = core.md ]; then
-    note CORE "core.md: agent-kit changed the rules file. Show the person this change and make it only with their yes to the words:"
-    if [ -n "$b" ]; then up diff "$base" "$new" -- kit/core.md | sed 's/^/          /'
-    else up diff --no-index -- "$KIT/core.md" "kit/core.md" 2>/dev/null | sed 's/^/          /'; fi
+    [ -n "$base" ] && [ "$n" = "$b" ] && continue  # agent-kit did not change it; the person's version stays
+    if [ -n "$base" ]; then
+      note CORE "core.md: agent-kit changed the rules file. Show the person this change and make it only with their yes to the words:"
+      up diff "$base" "$new" -- kit/core.md | sed 's/^/          /'
+    else
+      note CORE "core.md: the kit has no record of which version it came from, so agent-kit's changes cannot be picked out. Compare it with agent-kit's (git show ${new:0:12}:kit/core.md in a clone of $URL), keep every line that is the person's own, and bring over only agent-kit's new rules, with their yes to the words."
+    fi
     settle=1
     continue
   fi
@@ -82,8 +95,10 @@ while IFS= read -r p; do
     if [ -z "$n" ]; then
       note REMOVED "$p: agent-kit removed it; it moves to archive/removed-by-update/$today/$p"
       if [ "$mode" = apply ]; then
-        mkdir -p "$(dirname "$KIT/archive/removed-by-update/$today/$p")"
-        mv "$KIT/$p" "$KIT/archive/removed-by-update/$today/$p" && touched+=("$p" "archive/removed-by-update/$today/$p")
+        dest="archive/removed-by-update/$today/$p" i=1
+        while [ -e "$KIT/$dest" ]; do dest="archive/removed-by-update/$today/$p.$i"; i=$((i + 1)); done
+        if mkdir -p "$(dirname "$KIT/$dest")" && mv "$KIT/$p" "$KIT/$dest"; then touched+=("$p" "$dest")
+        else failed "$p" "it could not be moved to the archive"; fi
       fi
     elif [ -z "$l" ]; then
       note ADDED "$p"; [ "$mode" = apply ] && take "$p"
@@ -97,10 +112,11 @@ while IFS= read -r p; do
   elif [ -z "$base" ] && [ -z "$n" ]; then
     continue  # only in this kit, and there is no record of agent-kit ever having it
   else
-    if [ -n "$base" ]; then why="both this kit and agent-kit changed it"
+    if [ -z "$n" ]; then why="agent-kit removed it, and this kit changed it. It stays; ask the person whether they still want it"
+    elif [ -n "$base" ]; then why="both this kit and agent-kit changed it"
     else why="it differs from agent-kit, and the kit has no record of which side changed it"; fi
-    note CONFLICT "$p: $why. Nothing was changed. Settle it with the person; agent-kit's version:"
-    printf '          git show %s:kit/%s   (in a clone of %s)\n' "${new:0:12}" "$p" "$URL"
+    note CONFLICT "$p: $why. Nothing was changed. Settle it with the person."
+    [ -n "$n" ] && printf '          agent-kit'"'"'s version: git show %s:kit/%s   (in a clone of %s)\n' "${new:0:12}" "$p" "$URL"
     settle=1
   fi
 done <<< "$paths"
@@ -113,8 +129,10 @@ if [ "$settle" -eq 0 ]; then
   printf '%s\n' "$new" > "$KIT/UPSTREAM"
   touched+=("UPSTREAM")
   echo "DONE      the kit matches agent-kit at ${new:0:7}."
+  rm -f "$PENDING"
 else
-  echo "TO SETTLE the CONFLICT and CORE lines above are unchanged. Once each is settled with the person, run: bash ~/kit/bin/update --done $new"
+  printf '%s\n' "$new" > "$PENDING"
+  echo "TO SETTLE the CONFLICT, CORE and FAILED lines above are unchanged. Once each is settled with the person, run: bash ~/kit/bin/update --done"
 fi
 if [ "${#touched[@]}" -gt 0 ]; then
   printf 'SAVE      bash ~/kit/bin/commit "kit update from agent-kit %s"' "${new:0:7}"
