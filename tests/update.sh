@@ -143,6 +143,15 @@ if ! { : >> "$K/UPSTREAM"; } 2>/dev/null; then
 fi
 chmod u+w "$K/UPSTREAM"
 
+# A started update another PC has gone past is dropped, not finished backwards.
+printf 'ours v7\n' > "$U/kit/skills/ours/SKILL.md"; g -C "$U" commit -qam H; H="$(git -C "$U" rev-parse HEAD)"
+printf '%s\n' "$(git -C "$U" rev-parse HEAD~1)" > "$(git -C "$K" rev-parse --absolute-git-dir)/kit-update-pending"
+printf '%s\n' "$H" > "$K/UPSTREAM"; printf 'ours v7\n' > "$K/skills/ours/SKILL.md"
+out="$(KIT_UPSTREAM="$U" bash "$K/bin/update" --apply)"; code=$?
+[ "$code" = 0 ] && printf '%s' "$out" | grep -q "UP TO DATE" && [ "$(cat "$K/skills/ours/SKILL.md")" = "ours v7" ] &&
+  [ ! -e "$(git -C "$K" rev-parse --absolute-git-dir)/kit-update-pending" ] &&
+  ok "update: a started update the kit has gone past is dropped" || bad "update: stale pending" "$code: $out"
+
 # A kit set up before UPSTREAM existed: everything that differs is shown once.
 install old
 K="$W/old/kit"

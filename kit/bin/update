@@ -50,6 +50,13 @@ if [ -r "$KIT/UPSTREAM" ]; then
   up cat-file -e "$base^{commit}" 2>/dev/null ||
     { echo "NOT UPDATED  UPSTREAM names ${base:0:12}, which agent-kit does not have. Ask the person."; exit 2; }
 fi
+# A started update the kit has already gone past (another PC finished a newer one) is dropped:
+# finishing it would take the kit backwards.
+if [ -n "$started" ] && [ -n "$base" ] && up merge-base --is-ancestor "$started" "$base" 2>/dev/null; then
+  rm -f "$PENDING"
+  [ "$mode" = done ] && { echo "NOT UPDATED  nothing is waiting: the kit is already past that update"; exit 2; }
+  started="" note_started="" new="$(up rev-parse HEAD)"
+fi
 record() { # write UPSTREAM, and say so only if it was written
   if printf '%s\n' "$new" 2>/dev/null > "$KIT/UPSTREAM"; then rm -f "$PENDING"; return 0; fi
   echo "FAILED    UPSTREAM could not be written, so nothing was recorded. Make it writable and run this again."
@@ -158,9 +165,10 @@ for p in "${takes[@]+"${takes[@]}"}"; do
 done
 
 if [ "$settle" -eq 0 ] && [ "$failed" -eq 0 ]; then
-  if record; then touched+=("UPSTREAM"); echo "DONE      the kit matches agent-kit at ${new:0:7}."; else failed=1; fi
+  if record; then touched+=("UPSTREAM"); echo "DONE      the kit matches agent-kit at ${new:0:7}."
+  else failed=1; printf '%s\n' "$new" > "$PENDING"; fi
 else
-  printf '%s\n' "$new" > "$PENDING"
+  printf '%s\n' "$new" > "$PENDING" || echo "FAILED    the kit's git folder could not be written; run update --apply again before agent-kit moves on."
   [ "$failed" -eq 1 ] && echo "TO FIX    for each FAILED line, make it writable and run bash ~/kit/bin/update --apply again."
   [ "$settle" -eq 1 ] && echo "TO SETTLE settle each CONFLICT and CORE line above with the person."
   echo "          When both are done, run: bash ~/kit/bin/update --done"
