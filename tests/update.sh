@@ -109,7 +109,9 @@ if ! touch "$K/skills/ours/probe" 2>/dev/null; then
 fi
 chmod u+w "$K/skills/ours"; rm -f "$K/skills/ours/probe"
 out="$(KIT_UPSTREAM="$U" bash "$K/bin/update" --apply)"; code=$?
-[ "$code" = 0 ] && [ "$(cat "$K/skills/ours/SKILL.md")" = "ours v5" ] && ok "update: the next run takes the newer version" || bad "update: retry" "$code: $out"
+# Where folders cannot be made read-only (Windows), the block above is skipped: agent-kit is then at v4.
+[ "$code" = 0 ] && [ "$(cat "$K/skills/ours/SKILL.md")" = "$(cat "$U/kit/skills/ours/SKILL.md")" ] &&
+  ok "update: the next run takes the newer version" || bad "update: retry" "$code: $out"
 
 # A file the kit removed, which agent-kit did not change, stays removed.
 rm "$K/skills/mine/SKILL.md"
