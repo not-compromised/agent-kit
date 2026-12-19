@@ -76,6 +76,13 @@ case "$*" in
   "pr view 3 --repo o/clips --json title --jq .title") cat "$GH/title" ;;
   "pr view 3 --repo o/clips --json body --jq .body") cat "$GH/body" ;;
   "pr view 3 --repo o/clips --json files --jq .files[].path") cat "$GH/files" ;;
+  "pr checks 3 --repo o/clips --required" | "pr checks 3 --repo o/clips")
+    [ "$*" = "pr checks 3 --repo o/clips --required" ] && [ ! -e "$GH/required" ] &&
+      { echo "no required checks reported on the 'feat' branch"; exit 1; }
+    # While "polls" holds a number above 0, the checks are still running; each call counts it down.
+    n="$(cat "$GH/polls" 2>/dev/null || echo 0)"
+    if [ "$n" -gt 0 ]; then echo $((n - 1)) > "$GH/polls"; printf 'test\tpending\t0\thttps://ci/1\t\n'; exit 8; fi
+    if [ "$*" = "pr checks 3 --repo o/clips --required" ]; then cat "$GH/required"; else cat "$GH/checks"; fi ;;
   "api repos/o/clips --jq .private") echo false ;;
   "api repos/o/secret --jq .private") echo true ;;
   "api user --jq .login") echo me ;;
@@ -92,11 +99,54 @@ export GH="$W/gh"
 FAKE="$W/fakebin:$PATH"
 
 good > "$GH/body"; printf '%s\n' "$T" > "$GH/title"; printf 'ui/style.css\n' > "$GH/files"
+printf 'test\tpass\t39s\thttps://ci/1\t\n' > "$GH/checks"
 out="$(PATH="$FAKE" bash "$CHECK" o/clips 3 2>&1)"; code=$?
 [ "$code" = 0 ] && ok "pr-check: an open PR is read from GitHub" || bad "pr-check: open PR" "got $code: $out"
 printf 'It changed.\n\n%s\n' "$SIGN" > "$GH/body"
 out="$(PATH="$FAKE" bash "$CHECK" o/clips 3 2>&1)"; code=$?
 [ "$code" = 1 ] && printf '%s' "$out" | grep -q "ui/style.css" && ok "pr-check: an open PR with no pictures fails" || bad "pr-check: open PR, no pictures" "got $code: $out"
+good > "$GH/body"
+
+# The checks on the newest commit: the PR is ready only when none is red or still running.
+pr() { out="$(PATH="$FAKE" KIT_PR_WAIT_INTERVAL=0 bash "$CHECK" o/clips 3 "$@" 2>&1)"; code=$?; }
+expect_pr() { # name want-code want-text [refused-text]
+  if [ "$code" = "$2" ] && printf '%s' "$out" | grep -qF -- "$3" && { [ -z "${4:-}" ] || ! printf '%s' "$out" | grep -qF -- "$4"; }; then
+    ok "pr-check: $1"; else bad "pr-check: $1" "wanted $2 and \"$3\", got $code: $out"; fi
+}
+pr; expect_pr "green checks on a good description pass" 0 'the checks passed on the newest commit: test'
+printf 'test\tfail\t1m\thttps://ci/run/7\t\ntry\tpass\t9m\thttps://ci/2\t\n' > "$GH/checks"
+pr; expect_pr "a red check refuses, naming it and its log" 1 'check "test" failed on the newest commit: https://ci/run/7' "check passed"
+printf 'test\tpass\t39s\thttps://ci/1\t\ntry\tpending\t0\thttps://ci/2\t\n' > "$GH/checks"
+pr; expect_pr "a check still running refuses" 1 'check "try" has not finished'
+printf 'test\tcancel\t0\thttps://ci/1\t\n' > "$GH/checks"
+pr; expect_pr "a cancelled check refuses" 1 'check "test" failed'
+printf 'no checks reported on the '"'"'feat'"'"' branch\n' > "$GH/checks"
+pr; expect_pr "no checks yet refuses" 1 "no checks have reported"
+out="$(PATH="$FAKE" KIT_PR_WAIT_INTERVAL=1 KIT_PR_WAIT_NONE=2 bash "$CHECK" o/clips 3 --wait 2>&1)"; code=$?
+expect_pr "--wait stops soon when no check ever starts" 1 "If the project runs none"
+printf 'test\tpass\t39s\thttps://ci/1\t\nrelease\tskipping\t0\thttps://ci/3\t\n' > "$GH/checks"
+pr; expect_pr "a skipped check does not hold it up" 0 "check passed"
+printf 'test\tpass\t39s\thttps://ci/1\t\nnightly\tfail\t1m\thttps://ci/4\t\n' > "$GH/checks"
+printf 'test\tpass\t39s\thttps://ci/1\t\n' > "$GH/required"
+pr; expect_pr "only the required checks count when the project names some" 0 "the required checks passed on the newest commit: test"
+printf 'test\tfail\t1m\thttps://ci/1\t\n' > "$GH/required"
+pr; expect_pr "a red required check refuses" 1 'check "test" failed'
+rm "$GH/required"
+printf 'test\tpass\t39s\thttps://ci/1\t\n' > "$GH/checks"
+echo 2 > "$GH/polls"
+pr; expect_pr "without --wait a check still running refuses" 1 "has not finished"
+echo 3 > "$GH/polls"
+pr --wait; expect_pr "--wait waits for the checks, then passes on green" 0 "check passed"
+[ "$(cat "$GH/polls")" = 0 ] && ok "pr-check: --wait asked until nothing was running" || bad "pr-check: --wait polls" "$(cat "$GH/polls")"
+echo 99 > "$GH/polls"
+out="$(PATH="$FAKE" KIT_PR_WAIT_INTERVAL=1 KIT_PR_WAIT_LIMIT=2 bash "$CHECK" o/clips 3 --wait 2>&1)"; code=$?
+expect_pr "--wait gives up at its limit and still refuses" 1 "has not finished"
+rm -f "$GH/polls"
+printf 'HTTP 502: bad gateway\n' > "$GH/checks"
+pr; expect_pr "an error from GitHub is not a pass" 2 "CANNOT CHECK"
+printf 'test\tpass\t39s\thttps://ci/1\t\n' > "$GH/checks"
+out="$(bash "$CHECK" --title "$T" --body "$W/body.md" --wait 2>&1)"; code=$?
+expect_pr "--wait before the PR is open is a usage error" 2 "usage"
 
 printf '\x89PNG fake picture\n' > "$W/before.png"
 printf 'GIF89a fake clip\n' > "$W/after one.gif"

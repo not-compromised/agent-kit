@@ -35,11 +35,23 @@ It uploads them to the person's own public repository `pr-media`, making it the 
 
 ## Check it
 
+Before every push, run the project's own checks: the tests, and the check command its `AGENTS.md`, `CLAUDE.md` or README names, such as `tools/check_change.py` in Clips. Push only when they pass.
+
 Before you open the pull request, in the project folder:
 
     bash ~/kit/bin/pr-check --title "feat(clips): every short shows an ID" --body description.md
 
-Then open it with `gh pr create --title "..." --body-file description.md`. After every push, read the description again, fix whatever is no longer true, and run `bash ~/kit/bin/pr-check OWNER/REPO N`. For a project that writes titles its own way, add `--any-title` to both. Each FAIL line says what to fix. If the check is wrong about something, say so in the recap; never write around it.
+Then open it with `gh pr create --title "..." --body-file description.md`. For a project that writes titles its own way, add `--any-title` to every `pr-check`. Each FAIL line says what to fix. If the check is wrong about something, say so in the recap; never write around it.
+
+## Wait for the checks
+
+GitHub runs the project's checks on every push, and a push is not finished until they pass. After every push, read the description again, fix whatever is no longer true, then run, in the background, because checks can take many minutes:
+
+    bash ~/kit/bin/pr-check OWNER/REPO N --wait
+
+It waits until the checks on the newest commit have finished, then checks them and the description. A red check: read why (its link, or `gh run view <run> --log-failed`), fix the cause with a test that fails without the fix, run the project's own checks, push, and wait again. Ask for a review, or tell the person the pull request is ready, only once this passes on the newest commit. A pull request you leave red or unfinished, say so first in the recap, with what is red.
+
+Never merge your own pull request in a project whose rules give merging to its owner, and never turn on auto-merge there.
 
 ## Comments
 

@@ -44,6 +44,7 @@ mkdir -p "$U/kit/skills/new" && printf 'new\n' > "$U/kit/skills/new/SKILL.md"
 printf '#!/usr/bin/env bash\necho hi\n' > "$U/kit/bin/hello" && chmod +x "$U/kit/bin/hello"
 rm -r "$U/kit/skills/gone"
 printf '# Rules\nOne.\nTwo.\n' > "$U/kit/core.md"
+printf '# What changed\n\n## 2026-01-02: the second change\n\n- Agents now do two.\n\n## 2026-01-01: the first change\n\n- Agents do one.\n' > "$U/NEWS.md"
 g -C "$U" add -A && g -C "$U" commit -qm B
 B="$(git -C "$U" rev-parse HEAD)"
 before="$(cd "$K" && find . -path ./.git -prune -o -type f -print | sort | xargs cat | git hash-object --stdin)"
@@ -55,6 +56,8 @@ for want in "UPDATED   skills/ours/SKILL.md" "KEPT      skills/mine/SKILL.md" "C
   "ADDED     skills/new/SKILL.md" "ADDED     bin/hello" "REMOVED   skills/gone/SKILL.md" "CORE      core.md" "+Two."; do
   printf '%s' "$out" | grep -qF -- "$want" && ok "update: shows $want" || bad "update: shows $want" "$out"
 done
+printf '%s' "$out" | grep -qF "NEWS      what changed" && printf '%s' "$out" | grep -qF "          - Agents now do two." &&
+  ok "update: tells what changed, from NEWS.md" || bad "update: news" "$out"
 printf '%s' "$out" | grep -q "rig.md\|notes.md" && bad "update: the person's files" "$out" || ok "update: never lists rig.md or the kit's own files"
 
 out="$(KIT_UPSTREAM="$U" bash "$K/bin/update" --apply)"; code=$?
@@ -81,8 +84,11 @@ out="$(KIT_UPSTREAM="$U" bash "$K/bin/update" --done)"; code=$?
 mkdir -p "$W/hold" && cp "$K/skills/mine/SKILL.md" "$W/hold/"
 # Agent-kit changes only a skill: core.md, which every kit makes its own, is not raised.
 printf 'ours v3\n' > "$U/kit/skills/ours/SKILL.md"
+printf '# What changed\n\n## 2026-01-03: the third change\n\n- Agents do three.\n' > "$W/news" && sed 1d "$U/NEWS.md" | sed 1d >> "$W/news" && cp "$W/news" "$U/NEWS.md"
 g -C "$U" commit -qam C
 out="$(KIT_UPSTREAM="$U" bash "$K/bin/update" --apply)"; code=$?
+printf '%s' "$out" | grep -qF -- "- Agents do three." && ! printf '%s' "$out" | grep -qF -- "- Agents now do two." &&
+  ok "update: tells only what is new since the kit's version" || bad "update: news since" "$out"
 [ "$code" = 0 ] && ! printf '%s' "$out" | grep -q CORE && printf '%s' "$out" | grep -q "DONE" &&
   ok "update: a personal core.md agent-kit did not change is left alone" || bad "update: core.md unchanged upstream" "$code: $out"
 
@@ -164,6 +170,8 @@ out="$(KIT_UPSTREAM="$U" bash "$K/bin/update" --apply)"; code=$?
   printf '%s' "$out" | grep -q "ADDED     bin/hello" && [ -x "$K/bin/hello" ] &&
   [ -f "$K/skills/gone/SKILL.md" ] && [ ! -e "$K/UPSTREAM" ] &&
   ok "update: with no record, differences are shown, new files added, nothing removed" || bad "update: no record" "$code: $out"
+printf '%s' "$out" | grep -qF -- "- Agents do three." && ! printf '%s' "$out" | grep -qF -- "- Agents now do two." &&
+  ok "update: with no record, tells the newest entry only" || bad "update: news, no record" "$out"
 
 # Windows line ends are not a change.
 install crlf with
