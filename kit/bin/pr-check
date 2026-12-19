@@ -6,7 +6,8 @@
 # every one when the project requires none. It fails while any of them is red or still running, so
 # it passes only when the PR is ready for review. --wait first waits until none is still running
 # (up to an hour, or five minutes while none has started; KIT_PR_WAIT_INTERVAL, KIT_PR_WAIT_LIMIT
-# and KIT_PR_WAIT_NONE set the seconds).
+# and KIT_PR_WAIT_NONE set the seconds). Run it on the PR's branch in the project folder, so it
+# knows which commit is the newest.
 # The second form runs in the project folder before the PR is opened, against the files the branch
 # changes from BRANCH (default: the remote's main branch). --any-title is for a project that writes
 # its titles its own way: the title is then not checked for a type.
@@ -126,27 +127,41 @@ fi
 
 # The checks on the newest commit, for a PR already open. gh prints one line per check:
 # name, then pass, fail, pending, skipping or cancel, separated by tabs.
+# Run on the PR's own branch, the newest commit is the one here: until GitHub's PR has moved to it
+# (a few seconds after a push), its checks are the last commit's, and count as not started.
+here="" branch=""
+if [ -n "$pr" ]; then
+  branch="$(git branch --show-current 2>/dev/null)" && here="$(git rev-parse -q --verify HEAD 2>/dev/null)" || here=""
+fi
 read_checks() {
-  local which=--required
+  local which=--required head
+  stale=""
+  if [ -n "$here" ]; then
+    head="$(gh pr view "$pr" --repo "$repo" --json headRefName,headRefOid --jq '.headRefName + " " + .headRefOid' 2>&1)" ||
+      { checks="$head"; return 1; }
+    [ "${head%% *}" = "$branch" ] && [ "${head#* }" != "$here" ] && stale="${head#* }"
+  fi
   checks="$(gh pr checks "$pr" --repo "$repo" --required 2>&1)"
   if printf '%s' "$checks" | grep -q 'no required checks'; then
     which="" checks="$(gh pr checks "$pr" --repo "$repo" 2>&1)"
   fi
   checks="${checks//$'\r'/}"
   kind="${which:+required }checks"
-  if printf '%s' "$checks" | grep -q 'no checks reported'; then checks=""; return 0; fi
+  if [ -n "$stale" ] || printf '%s' "$checks" | grep -q 'no checks reported'; then checks=""; return 0; fi
   # Anything that is not a table of checks is an error from gh.
   printf '%s\n' "$checks" | awk -F'\t' 'NF && !($2 ~ /^(pass|fail|pending|skipping|cancel)$/) { bad = 1 } END { exit bad }'
 }
 if [ -n "$pr" ]; then
   if [ -n "$wait" ]; then
-    interval="${KIT_PR_WAIT_INTERVAL:-30}" limit="${KIT_PR_WAIT_LIMIT:-3600}" waited=0
+    interval="${KIT_PR_WAIT_INTERVAL:-30}" limit="${KIT_PR_WAIT_LIMIT:-3600}" waited=0 errors=0
+    [ "$interval" -ge 1 ] 2>/dev/null || interval=1
     echo "WAITING  for the checks on $repo #$pr to finish (up to $((limit / 60)) minutes)"
     while :; do
-      read_checks || break
-      [ -n "$checks" ] && ! printf '%s\n' "$checks" | cut -f2 | grep -qx pending && break
+      # One error from GitHub in an hour of asking is not the answer: give up after three in a row.
+      if read_checks; then errors=0; else errors=$((errors + 1)); [ "$errors" -ge 3 ] && break; fi
+      [ "$errors" = 0 ] && [ -n "$checks" ] && ! printf '%s\n' "$checks" | cut -f2 | grep -qx pending && break
       # Checks start a few seconds after a push; a project that has none is not waited on for long.
-      [ -z "$checks" ] && [ "$waited" -ge "${KIT_PR_WAIT_NONE:-300}" ] && break
+      [ "$errors" = 0 ] && [ -z "$checks" ] && [ "$waited" -ge "${KIT_PR_WAIT_NONE:-300}" ] && break
       [ "$waited" -ge "$limit" ] && break
       sleep "$interval"; waited=$((waited + interval))
     done
@@ -154,6 +169,8 @@ if [ -n "$pr" ]; then
   if ! read_checks; then
     echo "CANNOT CHECK  GitHub did not give the checks of $repo #$pr: $(printf '%s' "$checks" | head -1)"
     exit 2
+  elif [ -n "$stale" ]; then
+    fail "GitHub's pull request is still at ${stale:0:7}, not at the commit here (${here:0:7}). Push it, or wait a moment: run this again with --wait."
   elif [ -z "$checks" ]; then
     fail "no checks have reported on the newest commit. Just after a push, wait for them: run this again with --wait. If the project runs none, say so in the recap."
   else

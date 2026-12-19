@@ -57,7 +57,7 @@ Explain any term you cannot avoid with an example from their own setup. Write ea
        "rules": [{"type": "required_status_checks", "parameters": {"strict_required_status_checks_policy": false,
          "required_status_checks": [{"context": "test"}]}}]}
 
-  Then `gh api -X POST repos/OWNER/REPO/rulesets --input ruleset.json`, and see `required_status_checks` in `gh api repos/OWNER/REPO/rules/branches/main --jq '.[].type'`. The bypass lets the person's own account, and `bin/commit` working on main, push straight to main. A pull request then waits for the check; only the person, by choosing to bypass it, can merge one red. GitHub refuses this for a private repository on a free account: then say in the recap that only the agents' own wait for the checks guards main.
+  Then `gh api -X POST repos/OWNER/REPO/rulesets --input ruleset.json`, and see `required_status_checks` in `gh api repos/OWNER/REPO/rules/branches/main --jq '.[].type'`. The bypass lets the person's own account, and `bin/commit` working on main, push straight to main. A pull request then waits for the check, though the same bypass lets the person's account merge one red on purpose: agents never do, because they never merge their own pull requests. GitHub refuses this for a private repository on a free account: then say in the recap that only the agents' own wait for the checks guards main.
 
 **First version.** Build the smallest version that does one real thing, see it working in its try-out mode, and show them a picture. Releasing it follows "Switch it in" in `skills/build/SKILL.md`: on full send, release it and open it the way they will; on full stop, leave it ready and tell them how to try it. Then grow it one change at a time with the same skill.
 

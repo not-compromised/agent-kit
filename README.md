@@ -99,7 +99,7 @@ Every pull request runs it on Linux and on Windows, under the bash that comes wi
 - The commit hook guards against habit, not against an agent set on getting round it: `eval`, `$(...)`, an encoded PowerShell command or a command over 20,000 characters get through.
 - `bin/check` reads `settings.json` without a JSON parser, which Git for Windows lacks: it checks that each event holds the kit's command, and for `PreToolUse` the matcher too, but not that they sit in the same entry.
 - `bin/pr-check` reads the description's words, not its meaning: it cannot tell a true check from a made-up one, or a picture of the change from any other picture. It finds files people see by their type and a `ui/` folder only.
-- `bin/pr-check` trusts what `gh pr checks` reports for the newest commit. A project with no checks at all never passes it: the agent says so in the recap. It cannot stop an agent that never runs it.
+- `bin/pr-check` trusts what `gh pr checks` reports for the newest commit. Run on the pull request's branch, it waits until GitHub has the commit just pushed; run elsewhere, it cannot tell. While none of a project's required checks has started yet, it goes by every check, so a fast check that is not required can pass it early. A project with no checks at all never passes it: the agent says so in the recap. It cannot stop an agent that never runs it.
 - `bin/offline` in a kit without `bin/live` goes by the `LIVE` file alone, as "I'm live" defines it there; a stream started without saying so is not seen.
 
 ## What has not been tried

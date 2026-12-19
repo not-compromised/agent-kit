@@ -57,6 +57,7 @@ for want in "UPDATED   skills/ours/SKILL.md" "KEPT      skills/mine/SKILL.md" "C
   printf '%s' "$out" | grep -qF -- "$want" && ok "update: shows $want" || bad "update: shows $want" "$out"
 done
 printf '%s' "$out" | grep -qF "NEWS      what changed" && printf '%s' "$out" | grep -qF "          - Agents now do two." &&
+  ! printf '%s' "$out" | grep -qF "# What changed" &&
   ok "update: tells what changed, from NEWS.md" || bad "update: news" "$out"
 printf '%s' "$out" | grep -q "rig.md\|notes.md" && bad "update: the person's files" "$out" || ok "update: never lists rig.md or the kit's own files"
 

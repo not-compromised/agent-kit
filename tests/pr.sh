@@ -76,7 +76,13 @@ case "$*" in
   "pr view 3 --repo o/clips --json title --jq .title") cat "$GH/title" ;;
   "pr view 3 --repo o/clips --json body --jq .body") cat "$GH/body" ;;
   "pr view 3 --repo o/clips --json files --jq .files[].path") cat "$GH/files" ;;
+  "pr view 3 --repo o/clips --json headRefName,headRefOid "*)
+    # While "stale" holds a number above 0, the PR is still at the old commit; each call counts it down.
+    n="$(cat "$GH/stale" 2>/dev/null || echo 0)"
+    if [ "$n" -gt 0 ]; then echo $((n - 1)) > "$GH/stale"; cat "$GH/oldhead"; else cat "$GH/head" 2>/dev/null || echo "elsewhere 0"; fi ;;
   "pr checks 3 --repo o/clips --required" | "pr checks 3 --repo o/clips")
+    n="$(cat "$GH/errors" 2>/dev/null || echo 0)"
+    if [ "$n" -gt 0 ]; then echo $((n - 1)) > "$GH/errors"; echo "HTTP 502: bad gateway"; exit 1; fi
     [ "$*" = "pr checks 3 --repo o/clips --required" ] && [ ! -e "$GH/required" ] &&
       { echo "no required checks reported on the 'feat' branch"; exit 1; }
     # While "polls" holds a number above 0, the checks are still running; each call counts it down.
@@ -142,6 +148,32 @@ echo 99 > "$GH/polls"
 out="$(PATH="$FAKE" KIT_PR_WAIT_INTERVAL=1 KIT_PR_WAIT_LIMIT=2 bash "$CHECK" o/clips 3 --wait 2>&1)"; code=$?
 expect_pr "--wait gives up at its limit and still refuses" 1 "has not finished"
 rm -f "$GH/polls"
+echo 2 > "$GH/errors"; echo 1 > "$GH/polls"
+pr --wait; expect_pr "--wait asks again after an error or two from GitHub" 0 "check passed"
+echo 5 > "$GH/errors"
+pr --wait; expect_pr "--wait stops after three errors in a row" 2 "CANNOT CHECK"
+rm -f "$GH/errors" "$GH/polls"
+echo 99 > "$GH/polls"
+out="$(cd "$W" && PATH="$FAKE" KIT_PR_WAIT_INTERVAL=0 KIT_PR_WAIT_LIMIT=1 bash "$CHECK" o/clips 3 --wait 2>&1)"; code=$?
+expect_pr "--wait with no interval still reaches its limit" 1 "has not finished"
+rm -f "$GH/polls"
+
+# On the PR's own branch, the newest commit is the one here: checks of an older one do not count.
+git -C "$P" checkout -q seen
+printf 'seen %s\n' "$(git -C "$P" rev-parse seen)" > "$GH/head"
+printf 'seen %s\n' "$(git -C "$P" rev-parse main)" > "$GH/oldhead"
+inproj() { out="$(cd "$P" && PATH="$FAKE" KIT_PR_WAIT_INTERVAL=0 bash "$CHECK" o/clips 3 "$@" 2>&1)"; code=$?; }
+inproj; expect_pr "on the PR's branch, checks of the commit here pass" 0 "check passed"
+echo 1 > "$GH/stale"
+inproj; expect_pr "green checks of the commit before the push do not pass" 1 "still at"
+echo 3 > "$GH/stale"
+inproj --wait; expect_pr "--wait waits for GitHub to reach the pushed commit" 0 "check passed"
+[ "$(cat "$GH/stale")" = 0 ] && ok "pr-check: --wait asked until the PR was at the pushed commit" || bad "pr-check: stale polls" "$(cat "$GH/stale")"
+git -C "$P" checkout -q unseen
+echo 1 > "$GH/stale"
+inproj; expect_pr "on another branch, the commit here is not the PR's" 0 "check passed"
+rm -f "$GH/stale" "$GH/head"
+
 printf 'HTTP 502: bad gateway\n' > "$GH/checks"
 pr; expect_pr "an error from GitHub is not a pass" 2 "CANNOT CHECK"
 printf 'test\tpass\t39s\thttps://ci/1\t\n' > "$GH/checks"

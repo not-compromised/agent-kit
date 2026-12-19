@@ -128,7 +128,8 @@ done <<< "$paths"
 # or its newest entry when the kit has no record of its version.
 if [ "$mode" != done ]; then
   if [ -n "$base" ]; then
-    news="$(up diff "$base" "$new" -- NEWS.md | grep '^+' | grep -v '^+++' | cut -c2-)"
+    # Only what sits under an entry's heading: not the file's own title and opening lines.
+    news="$(up diff "$base" "$new" -- NEWS.md | grep '^+' | grep -v '^+++' | cut -c2- | awk '/^## / { on = 1 } on')"
   else
     news="$(up show "$new:NEWS.md" 2>/dev/null | awk '/^## / { n++ } n == 1')"
   fi

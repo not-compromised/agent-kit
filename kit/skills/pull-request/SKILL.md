@@ -45,7 +45,7 @@ Then open it with `gh pr create --title "..." --body-file description.md`. For a
 
 ## Wait for the checks
 
-GitHub runs the project's checks on every push, and a push is not finished until they pass. After every push, read the description again, fix whatever is no longer true, then run, in the background, because checks can take many minutes:
+GitHub runs the project's checks on every push, and a push is not finished until they pass. After every push, read the description again, fix whatever is no longer true, then run, on the pull request's branch in the project folder and in the background, because checks can take many minutes:
 
     bash ~/kit/bin/pr-check OWNER/REPO N --wait
 
