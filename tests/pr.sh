@@ -88,6 +88,11 @@ case "$*" in
     # While "polls" holds a number above 0, the checks are still running; each call counts it down.
     n="$(cat "$GH/polls" 2>/dev/null || echo 0)"
     if [ "$n" -gt 0 ]; then echo $((n - 1)) > "$GH/polls"; printf 'test\tpending\t0\thttps://ci/1\t\n'; exit 8; fi
+    # While "flip" holds a number above 0, that many reads see the checks; after that they run again.
+    if [ -e "$GH/flip" ]; then
+      n="$(cat "$GH/flip")"; echo $((n - 1)) > "$GH/flip"
+      [ "$n" -le 0 ] && { printf 'test\tpending\t0\thttps://ci/1\t\n'; exit 8; }
+    fi
     if [ "$*" = "pr checks 3 --repo o/clips --required" ]; then cat "$GH/required"; else cat "$GH/checks"; fi ;;
   "api repos/o/clips --jq .private") echo false ;;
   "api repos/o/secret --jq .private") echo true ;;
@@ -148,6 +153,10 @@ echo 99 > "$GH/polls"
 out="$(PATH="$FAKE" KIT_PR_WAIT_INTERVAL=1 KIT_PR_WAIT_LIMIT=2 bash "$CHECK" o/clips 3 --wait 2>&1)"; code=$?
 expect_pr "--wait gives up at its limit and still refuses" 1 "has not finished"
 rm -f "$GH/polls"
+# The answer is the read the wait ended on, even when GitHub starts the runs again just after.
+echo 1 > "$GH/flip"
+pr --wait; expect_pr "--wait reports the read it ended on" 0 "check passed"
+rm -f "$GH/flip"
 echo 2 > "$GH/errors"; echo 1 > "$GH/polls"
 pr --wait; expect_pr "--wait asks again after an error or two from GitHub" 0 "check passed"
 echo 5 > "$GH/errors"

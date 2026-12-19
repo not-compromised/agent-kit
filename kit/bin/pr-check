@@ -158,15 +158,18 @@ if [ -n "$pr" ]; then
     echo "WAITING  for the checks on $repo #$pr to finish (up to $((limit / 60)) minutes)"
     while :; do
       # One error from GitHub in an hour of asking is not the answer: give up after three in a row.
-      if read_checks; then errors=0; else errors=$((errors + 1)); [ "$errors" -ge 3 ] && break; fi
+      if read_checks; then errors=0 read=0; else errors=$((errors + 1)) read=1; [ "$errors" -ge 3 ] && break; fi
       [ "$errors" = 0 ] && [ -n "$checks" ] && ! printf '%s\n' "$checks" | cut -f2 | grep -qx pending && break
       # Checks start a few seconds after a push; a project that has none is not waited on for long.
       [ "$errors" = 0 ] && [ -z "$checks" ] && [ "$waited" -ge "${KIT_PR_WAIT_NONE:-300}" ] && break
       [ "$waited" -ge "$limit" ] && break
       sleep "$interval"; waited=$((waited + interval))
     done
+  else
+    read_checks; read=$?
   fi
-  if ! read_checks; then
+  # The answer comes from the read the wait ended on: GitHub can start new runs between two reads.
+  if [ "$read" != 0 ]; then
     echo "CANNOT CHECK  GitHub did not give the checks of $repo #$pr: $(printf '%s' "$checks" | head -1)"
     exit 2
   elif [ -n "$stale" ]; then
