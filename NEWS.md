@@ -1,6 +1,6 @@
 # What changed in the kit
 
-Newest first. Each entry says, in plain words, what agents on the kit now do differently. `bin/update` shows the entries that are new to a kit, for its agent to pass on.
+Newest first. Each change adds its own `## ` entry, dated, saying in plain words what agents on the kit now do differently; older entries are not edited. `bin/update` shows the entries that are new to a kit, for its agent to pass on.
 
 ## 2026-12-18: agents wait for the checks, and the kit works on Linux
 
