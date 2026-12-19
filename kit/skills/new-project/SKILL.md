@@ -48,7 +48,16 @@ Explain any term you cannot avoid with an example from their own setup. Write ea
 - **Its own copy to run.** Their shortcut, scheduled task or service runs a copy in `~/apps/<name>`, never the folder agents edit.
 - **One release command.** It takes the newest commit, never unsaved edits, runs the tests on exactly that, then switches it into `~/apps/<name>`, keeping the app's own data, and adds a line to `RELEASED.txt` there. A failure leaves the running version as it was, and running it again finishes a half-done one.
 - **A check an agent can run without their screen**: a check script that drives the app on copies, or a hidden desktop when `rig.md` names one.
-- **GitHub.** A private repository under their account as `origin` (`gh repo create <name> --private`), and a workflow that runs the tests on every push, on the kind of PC it runs on (`windows-latest` for Windows).
+- **GitHub.** A private repository under their account as `origin` (`gh repo create <name> --private`), and a workflow that runs the tests on every push and pull request, on the kind of PC it runs on (`windows-latest` for Windows).
+- **A red pull request cannot merge.** Once the workflow has run, make its check required on the main branch. `gh api repos/OWNER/REPO/commits/main/check-runs --jq '.check_runs[].name'` gives its name. Write this to `ruleset.json`, with that name in place of `test`:
+
+      {"name": "main needs green checks", "target": "branch", "enforcement": "active",
+       "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
+       "bypass_actors": [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}],
+       "rules": [{"type": "required_status_checks", "parameters": {"strict_required_status_checks_policy": false,
+         "required_status_checks": [{"context": "test"}]}}]}
+
+  Then `gh api -X POST repos/OWNER/REPO/rulesets --input ruleset.json`, and see `required_status_checks` in `gh api repos/OWNER/REPO/rules/branches/main --jq '.[].type'`. The bypass lets the person's own account, and `bin/commit` working on main, push straight to main. A pull request then waits for the check, though the same bypass lets the person's account merge one red on purpose: agents never do, because they never merge their own pull requests. GitHub refuses this for a private repository on a free account: then say in the recap that only the agents' own wait for the checks guards main.
 
 **First version.** Build the smallest version that does one real thing, see it working in its try-out mode, and show them a picture. Releasing it follows "Switch it in" in `skills/build/SKILL.md`: on full send, release it and open it the way they will; on full stop, leave it ready and tell them how to try it. Then grow it one change at a time with the same skill.
 

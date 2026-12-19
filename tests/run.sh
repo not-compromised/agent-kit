@@ -404,6 +404,30 @@ cd "$REPO"
 cd "$REPO"
 HOME="$PC1_HOME"
 
+# README "More than one PC": a Linux workspace, or any new machine, where git knows no one.
+ready_kit join
+git init -q --bare "$WORK/join/github.git"
+git -C "$KIT" remote add origin "$WORK/join/github.git"
+git -C "$KIT" push -q origin "$(git -C "$KIT" symbolic-ref --short HEAD)"
+JOIN_HOME="$WORK/join/workspace"
+mkdir -p "$JOIN_HOME/.claude"
+run env -u GIT_AUTHOR_NAME -u GIT_AUTHOR_EMAIL -u GIT_COMMITTER_NAME -u GIT_COMMITTER_EMAIL \
+  HOME="$JOIN_HOME" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 bash -c '
+  set -e
+  git clone -q "$1" ~/kit && git -C ~/kit config core.hooksPath bin/hooks
+  if [ -z "$(git -C ~/kit config user.email)" ]; then
+    git -C ~/kit config user.name "$(git -C ~/kit log -1 --format=%an)"
+    git -C ~/kit config user.email "$(git -C ~/kit log -1 --format=%ae)"
+  fi
+  bash ~/kit/bin/sync
+  cp "$2" ~/.claude/settings.json
+  bash ~/kit/bin/check
+  cd ~/kit && printf "\n## The Linux workspace\n\nNo screen and no stream (2026-01-01).\n" >> rig.md
+  bash bin/commit "the workspace in rig.md" rig.md' _ "$WORK/join/github.git" "$HOME/.claude/settings.json"
+expect "a machine that joins with the README's steps passes check and saves its first fact" 0 "SAVED AND SENT"
+holds "its save carries the kit's own name, not one git made up" \
+  test "$(git -C "$WORK/join/github.git" log -1 --format='%an <%ae>')" = "test <test@example.com>"
+
 ready_kit send
 git init -q --bare "$WORK/send/github.git"
 BRANCH="$(git -C "$KIT" symbolic-ref --short HEAD)"

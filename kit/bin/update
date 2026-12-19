@@ -12,6 +12,7 @@
 # changes with the person's yes to the words. A file agent-kit removed moves to archive/.
 # An update that --apply started is finished at the same agent-kit commit, even if agent-kit has
 # moved on since; the next update takes the newer one.
+# It also prints what agent-kit's NEWS.md says changed since, for the agent to tell the person.
 # KIT_UPSTREAM sets where agent-kit is fetched from (tests use a local copy).
 # Exit: 0 nothing left to settle.  1 something to settle.  2 nothing done.
 set -u
@@ -122,6 +123,21 @@ while IFS= read -r p; do
     settle=1
   fi
 done <<< "$paths"
+
+# What changed, for the person: the entries agent-kit's NEWS.md gained since the kit's version,
+# or its newest entry when the kit has no record of its version.
+if [ "$mode" != done ]; then
+  if [ -n "$base" ]; then
+    # Only what sits under an entry's heading: not the file's own title and opening lines.
+    news="$(up diff "$base" "$new" -- NEWS.md | grep '^+' | grep -v '^+++' | cut -c2- | awk '/^## / { on = 1 } on')"
+  else
+    news="$(up show "$new:NEWS.md" 2>/dev/null | awk '/^## / { n++ } n == 1')"
+  fi
+  if [ -n "$(printf '%s' "$news" | tr -d '[:space:]')" ]; then
+    echo "NEWS      what changed, to tell the person in plain words:"
+    printf '%s\n' "$news" | sed 's/^/          /'
+  fi
+fi
 
 if [ "$mode" = done ]; then
   if [ "${#removes[@]}" -gt 0 ] || [ "${#takes[@]}" -gt 0 ]; then

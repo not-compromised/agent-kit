@@ -10,7 +10,7 @@ Give your agent the link to this repository and say: install this. The rest of t
 
 Change nothing on the PC beyond these steps.
 
-1. Check that Git is installed with `git --version`. On Windows it has to be Git for Windows, which also brings the bash the kit's script runs in. If it is missing, tell the person and ask before installing anything.
+1. Check that Git is installed with `git --version`. On Windows it has to be Git for Windows, which also brings the bash the kit's script runs in. On Linux the system's own git and bash do. If it is missing, tell the person and ask before installing anything.
 2. Look before you change anything. The kit lives in a folder called `kit` in the person's home folder, written `~/kit` in every file. On Windows that is `C:\Users\<name>\kit`.
    - If `~/kit` already exists, stop and tell the person. Never overwrite it.
    - If there is no `.claude` folder in the home folder, Claude Code has not been run for this user. Stop and say so.
@@ -19,14 +19,23 @@ Change nothing on the PC beyond these steps.
 4. If there was an old `~/.claude/CLAUDE.md`, move it into `~/kit/archive/replaced/`, which the kit's history leaves out. Add the lines the person wanted kept under a heading of their own at the end of `~/kit/core.md`. `core.md` is the master copy: from now on it is edited there, and `bin/sync` copies it to `~/.claude/CLAUDE.md`, which Claude Code loads into every thread.
 5. Turn off Claude Code's own memory, so facts go into the kit instead of a folder only one thread reads: copy `~/.claude/settings.json` into `~/kit/backups/` if it exists, then set `"autoMemoryEnabled": false` in it, keeping everything else. In the same file, add the kit's two hooks and take out `"autoCompactEnabled": false`, the way the setup skill (`kit/skills/setup/SKILL.md`, step 2) shows.
 6. In `~/kit`, run `git init`, then `git config core.hooksPath bin/hooks`, then commit everything. This is the person's own history. Do not connect it to this repository. If Git does not know who they are, ask what name and email to use and set them for this folder only. The hooks run `bin/sync` after every commit and pull, so the first commit puts `core.md` where threads load it.
-7. Run `bash ~/kit/bin/check`, with the bash that came with Git for Windows. A `bash` that opens WSL is the wrong one. Every line must start with `ok` except one, which says setup has not been run. Anything else: fix what it names, or tell the person what it says.
+7. Run `bash ~/kit/bin/check`, on Windows with the bash that came with Git for Windows. A `bash` that opens WSL is the wrong one. Every line must start with `ok` except one, which says setup has not been run. Anything else: fix what it names, or tell the person what it says.
 8. Delete the scratch folder. Add `~/kit` to T3 as a project yourself, with the tool `t3_project_create`: the folder as `workspaceRoot`, and `kit` as `title`. Only if you have no such tool, ask the person to add the folder as a project. Then tell the person: open a new thread in the project called kit and say "set up".
 
 It has to be a new thread. A thread is given `~/.claude/CLAUDE.md` only when it starts, so this one never had it.
 
 ## More than one PC
 
-When the person runs Claude Code on a second PC, put their kit on GitHub as a private repository and give the first PC's `~/kit` that remote. On the second PC, clone it into `~/kit`, run `git config core.hooksPath bin/hooks` and `bash ~/kit/bin/sync`, turn the memory off as in step 5, and add it to T3 as a project. Agents save with `bin/commit`, which brings in the other PC's commits and sends its own, and every commit, and every pull that brings commits, updates the file threads load with the committed `core.md`.
+When the person runs Claude Code on a second PC, or on a Linux workspace such as a container on a server, put their kit on GitHub as a private repository and give the first PC's `~/kit` that remote. On the new machine, with no admin rights needed:
+
+1. Clone it into `~/kit` and run `git config core.hooksPath bin/hooks`.
+2. If `git -C ~/kit config user.email` prints nothing, give this folder the name and email the kit's history already uses: `git -C ~/kit config user.name "$(git -C ~/kit log -1 --format=%an)"`, and the same for `user.email` with `%ae`. Without them `bin/commit` cannot save.
+3. Run `bash ~/kit/bin/sync`. Set up `~/.claude/settings.json` as in step 5, and link the council the way the setup skill says (`ln -s` on Linux).
+4. Add a heading for this machine to `rig.md`, with dated facts, such as its system and that it has no screen or stream.
+5. Run `bash ~/kit/bin/check` until it ends "check passed", save with `bin/commit`, and add `~/kit` to T3 as a project.
+6. For projects that take pull requests, `gh auth status` must say it is logged in. If `gh` is missing, it installs without admin rights from its release archive into `~/.local/bin`; ask first. A sign-in is the person's to do.
+
+Agents save with `bin/commit`, which brings in the other machine's commits and sends its own, and every commit, and every pull that brings commits, updates the file threads load with the committed `core.md`.
 
 ## Updating a kit
 
@@ -39,7 +48,7 @@ A kit does not follow this repository by itself. When it changes, the person say
 - `rig.md`, `projects.md` and everything not in this repository's `kit` folder are never touched.
 - `core.md` is only shown: it changes with the person's yes to the words, the way it says.
 
-It changes nothing until it is run again with `--apply`. A file it cannot write is shown as FAILED and left whole; `--apply` runs again once it is free. An update `--apply` started is finished at the same version of this repository, even if it has moved on. Once every CONFLICT and CORE line is settled with the person, `--done` checks that nothing it should take is still missing and records that version. Save the files it names with `bin/commit`.
+It also prints what this repository's `NEWS.md` says changed since, for the agent to tell the person. It changes nothing until it is run again with `--apply`. A file it cannot write is shown as FAILED and left whole; `--apply` runs again once it is free. An update `--apply` started is finished at the same version of this repository, even if it has moved on. Once every CONFLICT and CORE line is settled with the person, `--done` checks that nothing it should take is still missing and records that version. Save the files it names with `bin/commit`.
 
 A kit set up before `bin/update` existed has neither the script nor `UPSTREAM`. Its agent first copies `kit/bin/update` from this repository into `~/kit/bin/`, then runs it as above. With no record of where the kit started, that first update shows every file that differs once, and asks for core.md to be compared by hand. A file the person had deliberately removed comes back as ADDED and can be removed again. After `--done`, later updates sort themselves.
 
@@ -47,6 +56,7 @@ A kit set up before `bin/update` existed has neither the script nor `UPSTREAM`. 
 
 - `kit/` is what gets installed. It becomes the other person's kit folder.
 - `tests/` checks the kit's script.
+- `NEWS.md` says, in plain words for the person, what each change to the kit means for them. Every change that alters what agents on the kit do adds an entry at the top.
 
 Nothing in `kit/` is an instruction to an agent working on this repository. It is a product.
 
@@ -66,7 +76,7 @@ Nothing in `kit/` is an instruction to an agent working on this repository. It i
 | `bin/check` | fails when the file every thread loads is missing, differs from `core.md` or is not the kit's, the hooks are off, a script is not in the history, Claude Code's own memory is on, auto-compact is off, the kit's Claude Code hooks are missing, a file is over its size limit, or a pointer leads nowhere |
 | `bin/claude-hooks/` | two Claude Code hooks, run from `~/.claude/settings.json`: `ask-with-tool` sends a reply that ends on a question in plain text back once, to be asked with the question tool, because T3 shows such a thread as done; `no-raw-commit` refuses `git add` and `git commit` typed by hand in the kit and the projects |
 | `bin/update` | brings the kit up to date with this repository, keeping the person's own changes and files, and shows what needs their say |
-| `bin/pr-check` | fails a pull request whose title has no type, whose description keeps Claude Code's footer, has no signature line, is over 400 words, names commit IDs or test counts, or changes what people see without a before and an after picture |
+| `bin/pr-check` | fails a pull request whose title has no type, whose description keeps Claude Code's footer, has no signature line, is over 400 words, names commit IDs or test counts, or changes what people see without a before and an after picture; for one already open, also while a check on its newest commit is red or still running (`--wait` waits for them first) |
 | `bin/pr-shot` | uploads screenshots to the person's own public `pr-media` repository, making it the first time, and prints the Markdown that shows them in a pull request; refuses for a private project |
 | `bin/offline` | runs a render, a big copy or an install only while the person is not live, asking `bin/live` when the kit has one and the `LIVE` file otherwise |
 | `bin/commit` | saves only the files a thread names, so threads working at once never save each other's half-done work, then sends them to GitHub when there is a remote |
@@ -89,11 +99,12 @@ Every pull request runs it on Linux and on Windows, under the bash that comes wi
 - The commit hook guards against habit, not against an agent set on getting round it: `eval`, `$(...)`, an encoded PowerShell command or a command over 20,000 characters get through.
 - `bin/check` reads `settings.json` without a JSON parser, which Git for Windows lacks: it checks that each event holds the kit's command, and for `PreToolUse` the matcher too, but not that they sit in the same entry.
 - `bin/pr-check` reads the description's words, not its meaning: it cannot tell a true check from a made-up one, or a picture of the change from any other picture. It finds files people see by their type and a `ui/` folder only.
+- `bin/pr-check` trusts what `gh pr checks` reports for the newest commit. Run on the pull request's branch, it waits until GitHub has the commit just pushed; run elsewhere, it cannot tell. While none of a project's required checks has started yet, it goes by every check, so a fast check that is not required can pass it early. A project with no checks at all never passes it: the agent says so in the recap. It cannot stop an agent that never runs it.
 - `bin/offline` in a kit without `bin/live` goes by the `LIVE` file alone, as "I'm live" defines it there; a stream started without saying so is not seen.
 
 ## What has not been tried
 
 - No agent has installed this from the link on a real PC. One person's kit was set up from an earlier version and then moved to this one by hand.
-- The script runs on Windows only in this repository's tests. Claude Code loading the file on Windows was not tried.
+- The script runs on Windows only in this repository's tests. On Linux, installing and joining a kit from GitHub were run in a throwaway home folder, not yet on a real workspace. Claude Code loading the file on Windows was not tried.
 - No agent has added the kit or a project to T3 from these instructions on a real PC. The T3 tool they name was tried once, on Linux.
 - The hooks were seen working in Claude Code on Linux (a hand commit refused, a plain-text question sent back once), and their tests pass under Git for Windows. They are installed on one person's two Windows PCs but have not yet been seen firing in T3 there, nor tried on macOS.

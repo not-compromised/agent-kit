@@ -85,6 +85,6 @@ A fact you found goes in `rig.md` or the project's notes, with the date. A choic
 
 Last, send everything to GitHub. In every folder you saved in during this task, run `bash ~/kit/bin/commit --send` there and read its line. `SENT` means GitHub has all of it, on the branch you worked on. Any other line says what is in the way: do what it says, then run it again. If it still cannot be sent, the recap names the folder and why.
 
-When the project takes changes through pull requests, open or update one the way `skills/pull-request/SKILL.md` says.
+When the project takes changes through pull requests, open or update one the way `skills/pull-request/SKILL.md` says. After every push, wait for its checks and fix what is red, the way it says, before you ask for a review or say it is ready.
 
 Then recap the way "Recap" in your instructions says, with how they try it.
