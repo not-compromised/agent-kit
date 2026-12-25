@@ -31,14 +31,14 @@ Use the run, test, try-out and release commands in the project's `CLAUDE.md`.
 - Settle the data (fields, states, where it is saved) before logic. Check what comes from outside where it comes in, and trust it inside.
 - A rerun after a crash ends in the same state and never makes a second copy.
 - Move everything off the old way and delete it in the same change.
-- A bug starts with a test that fails the way the person saw it. Fix the cause and watch the same test pass.
+- A bug, whoever finds it, starts with a test that you watch fail the way the person saw it. Fix the cause and watch the same test pass.
 - A test gives one real input and checks the exact result a user would see. Never repeat the code, only check that something exists, mostly test stand-ins, or change a test to match wrong code.
 - Anything that writes files takes its output folder as a setting, with no default pointing at the person's folders or the app's data.
 - **Their screen stays theirs.** Never move their mouse, type on their desktop or open a window there. Use a hidden desktop when `rig.md` names one, or the project's check script on copies. If it truly needs their screen, ask first, and never while they are live.
 
 ## When something is broken
 
-1. **See it fail first**, on the PC and device they mean, or have them show you. If it will not fail, say so and ask when it last happened and what was running. Never change a setting to see whether that helps.
+1. **See it fail first**, on the PC and device they mean, or have them show you. Note what you did and saw. If it will not fail, say so and ask when it last happened and what was running. Never change a setting to see whether that helps.
 2. **Ask what changed.** Compare `changes/`, the project's history and the dated facts in `rig.md` with the PC now. App and driver updates count.
 3. Test one thing at a time and put each test back before the next.
 4. Say the cause in one sentence and show what proves it. Fix it, make the fault happen the same way again, and watch it not happen.
@@ -49,7 +49,7 @@ Only with neither word, for work they would see or hear that is bigger than one 
 
 1. Build it beside the live setup and check the done line there yourself. If it cannot be built beside it, make a mock-up and change nothing.
 2. Show a picture, before and after, or how to hear it. Say it is not fully tested or reviewed yet.
-3. Ask full send or full stop with the question tool. On a new direction, build that and show it again. On either word, go on below.
+3. Ask full send or full stop with the question tool, saying which you would pick and why. On a new direction, build that and show it again. On either word, go on below.
 
 ## Prove it
 
@@ -62,11 +62,11 @@ Claim only what you saw and name what you could not check. If it only shows once
 Before any review and before anything is switched in:
 
 - Write the change to the PC or an app's settings into `changes/`, the way `changes/README.md` says.
-- Save with `bash ~/kit/bin/commit "what changed" <file>...`, naming only your files, because other threads work in the same folders. Never `git add` or `git commit` there yourself. No backup and no copy of an app's settings goes in.
+- Save with `bash ~/kit/bin/commit "what changed" <file>...`, naming only your files, because other threads work in the same folders. Look inside what you name first: it is sent to GitHub, and no backup and no copy of an app's settings goes in. Never `git add` or `git commit` there yourself.
 
 ## Review
 
-One review by a second agent (`skills/review/SKILL.md`), before it is called finished or switched in, for any code released into an app they run, a driver, an install, an update, or anything else bigger than one step undoes. The rest gets none, and the recap says so.
+One review by a second agent (`skills/review/SKILL.md`), before it is called finished or switched in, for any code released into an app they run, a driver, an install, an update, or anything else bigger than one step undoes. The rest gets none, and the recap says so. If no second agent can start, or a finding is still disputed, ask the person before anything is switched in.
 
 ## Switch it in
 
@@ -77,7 +77,7 @@ A program switches in only through its project's release command, never by copyi
 
 ## Clean up and send
 
-1. Remove what you made along the way: test recordings, temp folders, trial scenes and profiles. Once your branch is in `main` and released, delete it, and its worktree if no T3 thread is on it. What was there before you stays, and so does the backup the undo names.
+1. Once it is done and seen working, remove what you made along the way: test recordings, temp folders, and trial scenes and profiles that are not the finished one. Once your branch is in `main` and released, delete it, and its worktree if no T3 thread is on it. What was there before you stays, and so does the backup the undo names. Say what you removed and what is still there.
 2. A choice someone would make again differently gets a decision (`decisions/README.md`). A lesson goes in the kit, never in Claude's own memory, which is off.
 3. Run `bash ~/kit/bin/commit --send` in every folder you saved in. `SENT` means GitHub has all of it. Any other line says what is in the way: do what it says and run it again. If it still cannot be sent, the recap names the folder and why.
 4. When the project takes pull requests, follow `skills/pull-request/SKILL.md`.

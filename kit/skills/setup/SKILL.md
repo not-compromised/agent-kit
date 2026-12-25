@@ -47,7 +47,7 @@ Tell them what you found in three lines and ask whether anything is wrong.
 
 ## 3. Ask the four things
 
-One question at a time with the question tool, your recommendation first. Never ask for something you could find by looking. The file already holds starting words for each; they keep them, change them or strike them.
+One question at a time, the way `skills/grilling/SKILL.md` says. Never ask for something you could find by looking. The file already holds starting words for each; they keep them, change them or strike them.
 
 1. **How do you work?** Read them "How I work" and ask what is different for them.
 2. **The words.** Read them the list and what each does. They may rename any of them.
@@ -68,7 +68,7 @@ Run `bin/check`. If it does not end "check passed", fix what it names and run it
 
 No more than ten lines, each something they can say and what happens, using their own names for the words:
 
-- Just ask for what they want: you look, back up, make the change, see it working, clean up and tell them how to undo it. For something bigger they would see or hear, you show it first and ask which word.
+- Just ask for what they want: you look, back up, make the change, see it working, clean up and tell them how to undo it. If "The words" says so, you show something bigger first and ask which word.
 - "full send" or "full stop": you carry bigger work to switched in and checked, or leave it finished beside the live setup.
 - "it's broken", then what is wrong: you make it fail, find the cause, and only then fix it.
 - "grill me", then an idea: you ask one question at a time and write down what gets settled.

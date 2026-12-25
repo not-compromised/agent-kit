@@ -32,6 +32,6 @@ Report the worst first: what you saw, where, and what would go wrong for the per
 
 ## Rounds
 
-One round is the default. Fix each real fault with the smallest change that settles it and prove the fix. Turn down a preference with one line saying why. Only a fix that changed how the work behaves gets another round, on the fix and the open findings alone. Three rounds at most. A finding still disputed after that goes to the person, both sides in two lines each.
+One round is the default. Fix each real fault with the smallest change that settles it and prove the fix. Turn down a preference with one line saying why. Only a fix that changed how the work behaves gets another round, on the fix and the open findings alone. Three rounds at most. A finding still disputed after that goes to the person, both sides in two lines each, and nothing is switched in until they answer.
 
 The recap says how it ended: approved, settled with what was turned down and why, or still open.

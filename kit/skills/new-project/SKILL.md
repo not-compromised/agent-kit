@@ -50,7 +50,7 @@ Write each answer into the project's `decisions/` as it settles.
        "rules": [{"type": "required_status_checks", "parameters": {"strict_required_status_checks_policy": false,
          "required_status_checks": [{"context": "test"}]}}]}
 
-  Then `gh api -X POST repos/OWNER/REPO/rulesets --input ruleset.json`, and see `required_status_checks` in `gh api repos/OWNER/REPO/rules/branches/main --jq '.[].type'`. The bypass lets the person's own account and `bin/commit` push straight to main. It would also let that account merge a red pull request, which agents never do. GitHub refuses this for a private repository on a free account: then say in the recap that only the agents' own wait for the checks guards main.
+  Then `gh api -X POST repos/OWNER/REPO/rulesets --input ruleset.json`, and see `required_status_checks` in `gh api repos/OWNER/REPO/rules/branches/main --jq '.[].type'`. The bypass lets the person's own account and `bin/commit` push straight to main. It would also let that account merge a red pull request: agents never do, because they never merge their own pull requests. GitHub refuses this for a private repository on a free account: then say in the recap that only the agents' own wait for the checks guards main.
 
 **First version.** Build the smallest version that does one real thing, see it working in its try-out mode and show them a picture. Release it the way "Switch it in" in `skills/build/SKILL.md` says, then grow it one change at a time.
 

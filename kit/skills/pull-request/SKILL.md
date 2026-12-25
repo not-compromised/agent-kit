@@ -50,4 +50,4 @@ A push is not finished until GitHub's checks pass. After every push, fix whateve
 
 For a red check, read why (its link, or `gh run view <run> --log-failed`), fix the cause with a test that fails without the fix, run the project's own checks, push and wait again. Ask for a review, or say it is ready, only once this passes on the newest commit. If you leave one red or unfinished, say so first in the recap, with what is red.
 
-Never merge your own pull request, or turn on auto-merge, in a project whose rules give merging to its owner.
+Never merge your own pull request in a project whose rules give merging to its owner, and never turn on auto-merge there.

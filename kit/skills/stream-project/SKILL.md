@@ -21,7 +21,7 @@ Never open, copy or quote the file that holds the stream key. In OBS that is ser
 
 ## Ask
 
-One at a time, recommendation first, and only what looking cannot answer:
+One at a time, the way `skills/grilling/SKILL.md` says, and only what looking cannot answer:
 
 1. **When do you stream?** The days go in the project file, because updates and restarts wait on them.
 2. **What must viewers never see or hear?**

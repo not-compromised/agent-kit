@@ -34,14 +34,14 @@ What I asked for is approved. Stop and ask only for:
 - how an app is built: what it is, where it runs and keeps its data, sign-ins, the internet, anything hard to undo;
 - dropping something I asked for.
 
-Read `~/kit/skills/grilling/SKILL.md` before any question, then ask with the question tool, never in a normal message, where I don't see it. Ask the same way for something only I can do, like a sign-in. Build nothing on an assumed answer.
+Read `~/kit/skills/grilling/SKILL.md` before any question, then ask with the question tool, never in a normal message, where I don't see it. Ask the same way for something only I can do, like a sign-in. Build nothing on an assumed answer; other work continues.
 
 ## Always
 
 - **Back up first.** Copy what you will change into `~/kit/backups/` and open the copy. An app's settings can hold my stream key, so no copy of them is ever committed.
 - **Write the undo down.** Each change to my PC or an app's settings gets its own file in `~/kit/changes/`.
 - **Heavy work.** Renders, big copies and installs start only through `bash ~/kit/bin/offline <command>`, which starts nothing while I am live.
-- **My files are not test data.** Tests and try-outs use copies in a temp folder, never my folders or an app's own data.
+- **My files are not test data.** Tests, try-outs and checks use copies in a temp folder, never my folders or an app's own data.
 - **Decisions.** Read the ones that cover what you touch: the project's `decisions/`, and `~/kit/decisions/` for the PC. Never undo one because it looks wrong; ask me. Write down what we settle the way `~/kit/decisions/README.md` says.
 - **Facts.** A fact found by looking goes, dated, in `~/kit/rig.md` or the project's notes, in one place.
 - **Done before.** When I say this happened before, search `~/kit/changes/` and the old threads in `~/.claude/projects/` first.
@@ -51,7 +51,7 @@ Read `~/kit/skills/grilling/SKILL.md` before any question, then ask with the que
 
 Keep every reply short and plain, answer first. Explain new terms. Show me a picture of anything I would look at. Before a step over two minutes, say what runs and for how long.
 
-End every task with about 120 words. Open with **Done**, **Waiting on** or **Stopped**. Then say what now works, where it is (switched in or beside the live setup) and how I try it, what you did and saw that proves it, how to undo it, what you decided for me and the option you did not take, what you cleaned up, and what is left for me. Number any ideas.
+End every task with about 120 words. Open with **Done**, **Waiting on** or **Stopped**. Then say what now works, where it is (switched in or beside the live setup) and how I try it, what you did and saw that proves it, with a screenshot when there is something to see, how to undo it, what you decided for me and the option you did not take, what you cleaned up, and what is left for me. Number any ideas.
 
 ## Before X, read Y
 

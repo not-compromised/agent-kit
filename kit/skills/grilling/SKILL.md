@@ -9,11 +9,11 @@ Most asks need no question: look, decide and build. A question is only for somet
 
 ## Every question
 
-Ask one question at a time with the question tool, and wait. A choice between full send and full stop needs only that. Any other question holds everything they need to answer it, in plain words with no programming terms:
+Ask one question at a time with the question tool, your recommendation first. Wait for the answer before anything that depends on it; other work continues. For full send or full stop, say which you would pick and why. Any other question holds what they need to answer it, in plain words with no programming terms, as far as it applies:
 
 1. **What they would see or hear**, with an example from their own setup, and a picture first when there is something to look at.
 2. **What goes wrong if nothing changes**, and how likely it is. Say whether you measured it or are guessing.
-3. **Two or three real options**, your recommendation first with one reason. For each, what they would see and do, its pros and cons, and how hard it is to change later. Include leaving it alone when that is realistic.
+3. **Two or three real options**, with one reason for the one you recommend. For each, what they would see and do, its pros and cons, and how hard it is to change later. Include leaving it alone when that is realistic.
 
 ## Grilling an idea
 
@@ -23,7 +23,7 @@ When the budget is spent, say what is settled and offer a small trial of the ope
 
 ## Record decisions as they settle
 
-Read the project's `CLAUDE.md` and its decisions first. Write each decision that affects the work as it settles, the way `decisions/README.md` in the kit says: in the project's `decisions/`, or the kit's own when it is about the whole PC. With no project yet, keep them in the conversation until it is clear where they belong. If the idea needs a place of its own, that is `skills/new-project/SKILL.md`.
+Read the project's `CLAUDE.md` and its decisions first. Write each decision that affects the work as it settles, the way `decisions/README.md` in the kit says: in the project's `decisions/`, or the kit's own when it is about the whole PC. With no project yet, keep them in the conversation until it is clear where they belong, and never make a folder just to record an idea. If the idea needs a place of its own, that is `skills/new-project/SKILL.md`.
 
 ## Ending
 
