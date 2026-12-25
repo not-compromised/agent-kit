@@ -64,7 +64,7 @@ Nothing in `kit/` is an instruction to an agent working on this repository. It i
 
 | File | What it is |
 |---|---|
-| `core.md` | the master copy of `~/.claude/CLAUDE.md`, loaded into every thread: how the person works, the words, when to stop, the standing rules, the recap |
+| `core.md` | the master copy of `~/.claude/CLAUDE.md`, loaded into every thread: how the person works, the words, when to stop, the rules that always hold, the recap |
 | `CLAUDE.md` | the kit folder's own short instructions, as the person's home project |
 | `START-HERE.md` | the one thing the person does after the install |
 | `rig.md` | dated facts about the PC |
