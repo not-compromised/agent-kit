@@ -21,10 +21,10 @@ On the server, in any folder:
 
 From a thread on a PC, push the branch and have an agent on the server run it (`skills/fleet/SKILL.md`).
 
-It builds the branch while the old one still shows, swaps it in, and puts the old one back if the new one doesn't answer. The last line is what you act on:
+It builds the branch and tries it out on a copy of the data while the old one still shows. Only a version that opens takes its place. The last line is what you act on:
 
 - `SHOWING <address>`: open it, use the part that changed, take a picture, then give them the picture and the address alone on a line.
-- `NOT SHOWN`: it says why, and what was showing still is. Someone else's branch may be up: ask before `--replace`.
+- `NOT SHOWN`: it says why, and whether the last one is still up. Another thread's branch may be up: ask before `--replace`.
 - `HERE ONLY`: it runs, but not on their other devices. Do what the line says.
 
 Say what is made up in it, and that nothing they do there touches the real thing.
@@ -48,8 +48,10 @@ Once the work is merged or dropped, run `preview show <project> main`, so the ad
        run=npm start
        memory=1500M
 
-   `setup` runs for each new version, in its folder. `seed` runs once, to fill `$PREVIEW_DATA` with made-up data, or a copy with names, logins and messages taken out. `memory` is the most it may use. Each project gets its own port.
+   `setup` runs for each new version, in its folder, without the data. `seed` runs once, to fill `$PREVIEW_DATA` with made-up data, or a copy with names, logins and messages taken out. `memory` is the most it may use. Each project gets its own port.
 4. Never put a password, a key or a real account in this file, the data or the project. If a page cannot work without one, show it without that part.
 5. `preview show <project> main`, open the address yourself, and save the file with `bin/commit`.
 
-Only devices on their own Tailscale can open a preview. Never use Tailscale Funnel or any other public address for one.
+A preview runs the branch's code on the server as them. Show only branches they or their agents wrote, never a stranger's pull request.
+
+Only devices their Tailscale lets in can open a preview. Never use Tailscale Funnel or any other public address for one: `bin/preview` takes previews down when Funnel is on.

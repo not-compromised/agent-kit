@@ -7,7 +7,7 @@ description: Use when choosing which machine does the work, before heavy work or
 
 The person's machines work as one. They ask in whichever thread is open; you put each part of the work where it belongs and bring the result back to that thread. They never have to pick a machine or carry anything between them.
 
-`rig.md` lists the machines under "Machines": each one's name in T3, what it is for and what never runs there. No such list, or a machine missing from it: follow `skills/fleet/SETUP.md`.
+`rig.md` lists the machines under "Machines": each one's name in T3, what it is for and what never runs there. With one PC, or no such list, only "Live" and `bin/offline` below apply: work here as usual. Set up a fleet (`skills/fleet/SETUP.md`) only when they ask for it or already use a second machine.
 
 ## Where work goes
 
@@ -19,7 +19,6 @@ The person's machines work as one. They ask in whichever thread is open; you put
 
 - The streaming PC never takes work that could run somewhere else, live or not.
 - A small job stays where the thread is. Moving it costs more than doing it.
-- With one PC for both gaming and streaming, that PC follows the streaming PC's rule for everything the server can do.
 
 ## Before anything heavy
 
@@ -34,19 +33,23 @@ A machine that runs out of memory takes every thread on it down. When one is sho
 
 ## Tests on the shared pool
 
-If `pool` is a command on this machine, run a project's Linux tests with `pool run -- <command>` in the project folder. It finds a free machine and runs them there on a clean copy with no internet and no logins. `pool run --net -- <command>` gives the job internet, for a step that installs something. If the pool cannot take the job, run it here by the rules above. A pool result is for you while you work: a pull request still waits for GitHub's checks.
+If `pool` is a command on this machine, run a project's Linux tests with `pool run -- <command>` in the project folder. It sends the project as it is now, without the files git ignores, to a fresh machine with no internet and no logins. So the command has to install what it needs: `pool run --net -- <command>` allows that. When the pool has no room or cannot be reached, it runs the command on this machine by itself, so check the memory here first, and read what it printed to know where it ran. A test that fails there failed: never run it again somewhere else to get a pass.
+
+A pool result is for you while you work: a pull request still waits for GitHub's checks.
 
 ## Handing work over
 
 - **A part of your work:** `delegate_task` with `target.environmentId`. The helper sees only what you write, so give it the goal, the project, the branch, how you will know it worked, and "report back, change nothing else". It follows the kit there.
 - **The whole thread:** `t3_thread_handoff`, when most of what is left belongs on the other machine. They confirm it on a card.
 - **Code travels through GitHub.** Commit and push your branch first and name it. Never copy a project between machines by hand, and never have two machines change the same branch at once.
-- You asked for it, so you check it: look at the result yourself, and tell the person as your own work. Name the machine only when it matters to them.
+- You handed it over, so you check it: look at the result yourself, and tell the person as your own work. Name the machine only when it matters to them.
 - Never reach into another machine with ssh or a shared folder to change it. An agent there knows that machine's facts and whether they are live.
 
 ## Live
 
-`LIVE` stays on the machine it was written on. When they say "I'm live", write it here, then have each other PC write its own through `delegate_task`. "I'm off" removes it everywhere the same way. Name any PC you could not reach, first thing, so they can say it there.
+`LIVE` files are for the PCs only, never the server. When they say "I'm live", write it on this machine if it is a PC, and have every other PC write its own through `delegate_task`. "I'm off" removes them all the same way.
+
+If a PC did not answer, say so first thing, so they can say it there. Until it has its own file, treat that PC as live: hand it no work, and when it answers again, have it write the file before anything else.
 
 While they are live, work on the server goes on as normal. Nothing starts on a PC.
 

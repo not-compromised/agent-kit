@@ -531,9 +531,9 @@ run bash "$KIT/bin/check"
 expect "check fails a listed project whose folder is gone" 1 "is not there"
 
 ready_kit elsewhere
-printf -- '- Clips | %s | highlight clips (on: gaming PC)\n' "$WORK/nowhere" >> "$KIT/projects.md"
+printf -- '- Clips | %s | highlight clips (on: SOME-OTHER-PC, ONE-MORE)\n' "$WORK/nowhere" >> "$KIT/projects.md"
 run bash "$KIT/bin/check"
-expect "check passes a project that is on another machine only" 0 "project Clips is not on this machine, only on: gaming PC"
+expect "check passes a project that is on another machine only" 0 "only on: SOME-OTHER-PC, ONE-MORE"
 mkdir -p "$HOME/homeproject"
 printf -- '- Home | ~/homeproject | in the home folder\n' >> "$KIT/projects.md"
 run bash "$KIT/bin/check"
@@ -541,6 +541,11 @@ expect "check judges a project written from the home folder" 1 "homeproject has 
 printf '# P\n' > "$HOME/homeproject/CLAUDE.md"
 run bash "$KIT/bin/check"
 expect "check finds a project written from the home folder" 0 "homeproject/CLAUDE.md is 2 of 300 words"
+
+ready_kit belongshere
+printf -- '- Clips | %s | highlight clips (on: SOME-OTHER-PC, %s)\n' "$WORK/nowhere" "$(hostname | tr '[:lower:]' '[:upper:]')" >> "$KIT/projects.md"
+run bash "$KIT/bin/check"
+expect "check misses a project on the machine its line names" 1 "its line says it is on this machine"
 
 ready_kit badline
 printf -- '- Clips, in my videos folder\n' >> "$KIT/projects.md"

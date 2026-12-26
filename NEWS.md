@@ -4,11 +4,12 @@ Newest first. Each change adds its own `## ` entry, dated, saying in plain words
 
 ## 2026-12-26: your PCs and your server work as one, and you get previews
 
-- Your agents now choose the machine. Code, reviews and tests go to the server, Windows apps to the gaming PC while you are not playing, and nothing goes to the streaming PC that could run somewhere else. They look at how busy a machine is first, and hand work to each other without you carrying anything. This starts once the fleet is set up: say "set up the fleet" in a thread in the kit project.
+- Your agents now choose the machine. Code, reviews and tests go to the server when it has room, Windows apps to the gaming PC while you are not playing, and nothing goes to the streaming PC that could run somewhere else. They look at how busy a machine is first, and hand work to each other without you carrying anything. This starts once the fleet is set up: say "set up the fleet" in a thread in the kit project.
+- With one PC nothing changes.
 - That setup also goes through the T3 features worth turning on. Your agent does what it can and gives you the few clicks that are left.
-- Each app that runs as a page can have a preview: one address that never changes, opened from your PCs or your phone, showing the newest work on made-up data. A version that does not start never replaces the one you were looking at.
-- "I'm live" said in one thread now counts on both PCs. This needs your yes to two new lines in your rules file, like the lines that tell every agent about the fleet and previews.
-- If you were given access to a shared test pool, your agents run tests there instead of on your PCs.
+- Each app that runs as a page can have a preview: one address that never changes, opened from your PCs or your phone, showing the newest work on made-up data. A version that does not open never replaces the one you were looking at.
+- "I'm live" said in one thread now counts on both PCs, and your agent tells you if one of them did not get it. This needs your yes to two new lines in your rules file, like the lines that tell every agent about the fleet and previews.
+- If you were given access to a shared test pool, your agents on the server run tests there first.
 
 ## 2026-12-24: shorter instructions, and you see bigger changes first
 

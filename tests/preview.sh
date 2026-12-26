@@ -40,7 +40,8 @@ cat > "$W/bin/systemctl" <<'FAKE_SYSTEMCTL'
 [ "$1" = --user ] && shift
 verb="$1"; shift
 now=""; unit=""
-for a in "$@"; do case "$a" in --now) now=1 ;; -*) ;; *) unit="$a" ;; esac; done
+quiet=""
+for a in "$@"; do case "$a" in --now) now=1 ;; --quiet) quiet=1 ;; -*) ;; *) unit="$a" ;; esac; done
 pid="$FAKE/$unit.pid"
 up() { [ -s "$pid" ] && kill -0 "$(cat "$pid")" 2>/dev/null; }
 down() {
@@ -48,8 +49,9 @@ down() {
   : > "$pid"
 }
 case "$verb" in
-  daemon-reload | enable) ;;
-  is-active) up ;;
+  daemon-reload | enable | reset-failed) ;;
+  is-active) if up; then [ -n "$quiet" ] || echo active; else [ -n "$quiet" ] || echo inactive; exit 3; fi ;;
+  stop) down ;;
   disable) [ -z "$now" ] || down ;;
   restart)
     down
@@ -58,6 +60,20 @@ case "$verb" in
     echo $! > "$pid" ;;
 esac
 FAKE_SYSTEMCTL
+cat > "$W/bin/systemd-run" <<'FAKE_RUN'
+#!/usr/bin/env bash
+for a in "$@"; do case "$a" in --unit=*) unit="${a#--unit=}.service" ;; esac; done
+setsid /bin/bash "${@: -1}" > "$FAKE/$unit.log" 2>&1 < /dev/null &
+echo $! > "$FAKE/$unit.pid"
+FAKE_RUN
+cat > "$W/bin/curl" <<'FAKE_CURL'
+#!/usr/bin/env bash
+case "${@: -1}" in
+  https://*) [ "$(cat "$FAKE/mode")" = no-certificate ] && { printf 000; exit 35; }; printf 200 ;;
+  *) exec REAL_CURL "$@" ;;
+esac
+FAKE_CURL
+sed -i "s|REAL_CURL|$(command -v curl)|" "$W/bin/curl"
 cat > "$W/bin/journalctl" <<'FAKE_JOURNAL'
 #!/usr/bin/env bash
 while [ "$#" -gt 0 ]; do [ "$1" = -u ] && cat "$FAKE/$2.log"; shift; done
@@ -67,8 +83,13 @@ cat > "$W/bin/tailscale" <<'FAKE_TAILSCALE'
 mode="$(cat "$FAKE/mode")"
 [ "$mode" = signed-out ] && { echo '{"BackendState":"NeedsLogin"}'; exit 0; }
 case "$*" in
-  "status --json") echo '{"BackendState":"Running","Self":{"DNSName":"server.example.ts.net."},"Peer":{"x":{"DNSName":"other.example.ts.net."}}}' ;;
-  "serve status --json") [ "$mode" = no-answer ] && exit 1; cat "$FAKE/serve" ;;
+  "status --json") [ "$mode" = dead ] && exit 1; echo '{"BackendState":"Running","Self":{"DNSName":"server.example.ts.net.","TailscaleIPs":["100.64.0.1"]},"Peer":{"x":{"DNSName":"other.example.ts.net."}}}' ;;
+  "serve status --json") case "$mode" in
+      no-answer | dead) exit 1 ;;
+      funnel-after-start) n="$(cat "$FAKE/asked")"; echo $((n + 1)) > "$FAKE/asked"
+        [ "$n" -lt 2 ] || { echo '{"AllowFunnel":{"server.example.ts.net:8443":true}}'; exit 0; } ;;
+    esac
+    cat "$FAKE/serve" ;;
   "serve --bg --yes --https="*)
     [ "$mode" = no-https ] && exit 1
     funnel='{}'; [ "$mode" = funnel-comes-on ] && funnel='{"server.example.ts.net:8443":true}'
@@ -78,7 +99,7 @@ case "$*" in
 esac
 FAKE_TAILSCALE
 printf '#!/usr/bin/env bash\nexit 1\n' > "$W/bin/sudo"
-chmod +x "$W/bin/systemctl" "$W/bin/journalctl" "$W/bin/tailscale" "$W/bin/sudo"
+chmod +x "$W/bin/systemctl" "$W/bin/systemd-run" "$W/bin/curl" "$W/bin/journalctl" "$W/bin/tailscale" "$W/bin/sudo"
 export PATH="$W/bin:$PATH"
 echo normal > "$FAKE/mode"
 echo '{}' > "$FAKE/serve"
@@ -103,6 +124,8 @@ g -C "$P" add serve.py page && g -C "$P" commit -qm "the first page"
 g -C "$P" remote add origin "$W/github.git" && g -C "$P" push -q origin main
 g -C "$P" switch -qc feat/new && echo "second" > "$P/page" && g -C "$P" commit -qam "the second page"
 g -C "$P" switch -qc broken main && echo 'raise SystemExit("no page today")' > "$P/serve.py" && g -C "$P" commit -qam "broken"
+g -C "$P" switch -qc fussy main && sed -i "s/^http.server/if os.environ['PORT'] == '$PORT': raise SystemExit('not on this port')\n&/" "$P/serve.py" && g -C "$P" commit -qam "fussy"
+g -C "$P" switch -qc greedy main && echo "greedy" > "$P/page" && sed -i '1a open(os.path.join(os.environ["PREVIEW_DATA"], "names"), "w").write("spoiled"); raise SystemExit("and then it stops")' "$P/serve.py" && g -C "$P" commit -qam "greedy"
 g -C "$P" switch -q main
 
 preview show page main
@@ -137,8 +160,19 @@ want "preview: status names the branch and address" 0 "page  feat/new at $(git -
 preview show page broken
 want "preview: another thread's branch is not replaced unasked" 1 "feat/new is up since"
 preview show page broken --replace
-want "preview: a version that does not start puts the last one back" 1 "feat/new is back up"
+want "preview: a version that does not open never replaces the last one" 1 "feat/new is still what is up"
 [ "$(page "")" = second ] && ok "preview: the last version still shows" || bad "preview: last version" "$(page "")"
+preview show page greedy --replace
+[ "$code" = 1 ] && [ "$(page names)" = Ada ] && ok "preview: a version tried out works on a copy of the data" || bad "preview: data in a try-out" "$code: $out $(page names)"
+preview show page fussy --replace
+want "preview: one that opens when tried but not at its address is swapped back" 1 "feat/new is back up"
+[ "$(page "")" = second ] && ok "preview: the last version is back" || bad "preview: swapped back" "$(page "")"
+preview status
+want "preview: status names the version that is back" 0 "page  feat/new at"
+mkdir "$HOME/previews/page/code-cutoff.data" && : > "$HOME/previews/page/code-cutoff.start"
+g -C "$P" worktree add -q --detach "$HOME/previews/page/code-cutoff" main
+preview show page broken --replace
+[ "$(find "$HOME/previews/page" -maxdepth 1 -name 'code-*' | wc -l)" = 1 ] && ok "preview: what a cut-off run left is cleaned up" || bad "preview: leftovers" "$(ls "$HOME/previews/page")"
 grep -q "no page today" "$HOME/previews/page/build.log" && ok "preview: the log says why it did not start" || bad "preview: log" "$(cat "$HOME/previews/page/build.log")"
 
 g -C "$P" switch -q feat/new && echo "third" > "$P/page" && g -C "$P" commit -qam "the third page"
@@ -159,12 +193,24 @@ for config in '{"AllowFunnel":{"server.example.ts.net:PORT":true}}' \
   preview show page feat/new
   want "preview: refused while the internet can reach this machine: ${config:0:40}" 2 "Tailscale Funnel is on"
 done
+[ -z "$(page "")" ] && ok "preview: one that was up is taken down" || bad "preview: up while public" "still up"
 preview status
 want "preview: status warns about it too" 0 "WARNING  Tailscale Funnel"
-echo no-answer > "$FAKE/mode"
-preview show page feat/new
-want "preview: refused when Tailscale cannot say" 2 "did not say whether"
 echo '{}' > "$FAKE/serve"
+for mode in no-answer dead; do
+  echo "$mode" > "$FAKE/mode"
+  preview show page feat/new
+  want "preview: refused when Tailscale cannot say ($mode)" 2 "did not say whether"
+done
+echo normal > "$FAKE/mode"
+preview show page feat/new
+want "preview: up again before the next case" 0 "SHOWING"
+echo '{}' > "$FAKE/serve"
+echo 0 > "$FAKE/asked"
+echo funnel-after-start > "$FAKE/mode"
+preview show page fussy --replace
+want "preview: the version put back is taken down if Funnel is on by then" 1 "the preview was taken down"
+[ -z "$(page "")" ] && ok "preview: nothing answers after a rollback with Funnel on" || bad "preview: rollback while public" "still up"
 echo funnel-comes-on > "$FAKE/mode"
 preview show page feat/new
 want "preview: taken down when Funnel comes on meanwhile" 1 "the preview was taken down"
@@ -181,12 +227,24 @@ echo '{}' > "$FAKE/serve"
 echo no-https > "$FAKE/mode"
 preview show page feat/new
 want "preview: with HTTPS off it says where to turn it on" 3 "HTTPS certificates may be off"
+echo no-certificate > "$FAKE/mode"
+preview show page feat/new
+want "preview: an address that does not open yet is not called showing" 3 "does not open yet"
 echo signed-out > "$FAKE/mode"
 preview show page feat/new
 want "preview: with Tailscale signed out it runs here only" 3 "HERE ONLY  http://localhost:$PORT"
 echo normal > "$FAKE/mode"
 preview show page feat/new
 want "preview: the same branch again shares it" 0 "SHOWING"
+
+sed "s/^port=.*/port=$((PORT == 65535 ? 65534 : PORT + 1))/" "$KIT/previews/page" > "$W/moved" && cp "$KIT/previews/page" "$W/kept" && cp "$W/moved" "$KIT/previews/page"
+preview show page feat/new
+want "preview: a changed port is refused while the old one is up" 2 "now says"
+cp "$W/kept" "$KIT/previews/page"
+cp "$KIT/previews/page" "$KIT/previews/twin"
+preview show twin main
+want "preview: two projects cannot have the same port" 2 "previews/page already has port $PORT"
+mv "$KIT/previews/twin" "$W/twin"
 
 preview stop page
 want "preview: stop takes it down" 0 "STOPPED  page"

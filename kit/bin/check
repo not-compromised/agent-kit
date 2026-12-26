@@ -213,8 +213,13 @@ while IFS= read -r line || [ -n "$line" ]; do
   case "$folder" in '~/'*) folder="$HOME/${folder#'~/'}" ;; esac
   if [ ! -d "$folder" ]; then
     case "$entry" in
-      *'(on: '*')'*) where="${entry##*(on: }"; ok "project $name is not on this machine, only on: ${where%%)*}" ;;
-      *) fail "project $name: the folder $folder is not there. If it is on another machine only, end its line with (on: that machine)" ;;
+      *'(on: '*')'*)
+        where="${entry##*(on: }"; where="${where%%)*}"; here="$(hostname)"
+        case ", ${where,,}, " in
+          *", ${here,,}, "*) fail "project $name: the folder $folder is not there, and its line says it is on this machine, $here" ;;
+          *) ok "project $name is not on this machine, $here, only on: $where" ;;
+        esac ;;
+      *) fail "project $name: the folder $folder is not there. If it is on another machine only, end its line with (on: NAME), the name hostname prints there" ;;
     esac
     continue
   fi
