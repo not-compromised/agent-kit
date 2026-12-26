@@ -9,7 +9,7 @@ Open with the **done line**: one line saying what the person will see or hear wh
 
 ## Start
 
-- Read the project's `CLAUDE.md` and the decisions that cover what you will touch. Before your first command on the PC, read `rig.md`: it says which shell, Python and paths work here.
+- Read the project's `CLAUDE.md` and the decisions that cover what you will touch. Before your first command on the PC, read `rig.md`: it says which shell, Python and paths work here. With more than one machine, `skills/fleet/SKILL.md` says which one does the work.
 - **Name the PC and the device.** Find the headset, monitor or mic they mean as it is now, plugged in and in use. Device history and old logs only show what was once there. If two could be meant, ask.
 - If the kit's `LIVE` file exists, look but change nothing. For a fault, give them the quickest safe way round it by hand and fix it afterwards.
 - Back up what you will change, and open the copy.
@@ -47,7 +47,7 @@ Use the run, test, try-out and release commands in the project's `CLAUDE.md`.
 
 Only with neither word, for work they would see or hear that is bigger than one step undoes. They often change direction once they see it, so **stop here before the full proof and the review.** If "The words" in your instructions gives neither word another meaning, follow that instead.
 
-1. Build it beside the live setup and check the done line there yourself. If it cannot be built beside it, make a mock-up and change nothing.
+1. Build it beside the live setup and check the done line there yourself. When the project has a preview, show it there (`skills/preview/SKILL.md`). If it cannot be built beside it, make a mock-up and change nothing.
 2. Show a picture, before and after, or how to hear it. Say it is not fully tested or reviewed yet.
 3. Ask full send or full stop with the question tool, saying which you would pick and why. On a new direction, build that and show it again. On either word, go on below.
 

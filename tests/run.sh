@@ -530,6 +530,18 @@ printf -- '- Clips | %s | highlight clips\n' "$WORK/nowhere" >> "$KIT/projects.m
 run bash "$KIT/bin/check"
 expect "check fails a listed project whose folder is gone" 1 "is not there"
 
+ready_kit elsewhere
+printf -- '- Clips | %s | highlight clips (on: gaming PC)\n' "$WORK/nowhere" >> "$KIT/projects.md"
+run bash "$KIT/bin/check"
+expect "check passes a project that is on another machine only" 0 "project Clips is not on this machine, only on: gaming PC"
+mkdir -p "$HOME/homeproject"
+printf -- '- Home | ~/homeproject | in the home folder\n' >> "$KIT/projects.md"
+run bash "$KIT/bin/check"
+expect "check judges a project written from the home folder" 1 "homeproject has no CLAUDE.md"
+printf '# P\n' > "$HOME/homeproject/CLAUDE.md"
+run bash "$KIT/bin/check"
+expect "check finds a project written from the home folder" 0 "homeproject/CLAUDE.md is 2 of 300 words"
+
 ready_kit badline
 printf -- '- Clips, in my videos folder\n' >> "$KIT/projects.md"
 run bash "$KIT/bin/check"
@@ -584,6 +596,9 @@ expect "the Claude Code hooks and bin/offline pass their own tests" 0 "0 failed"
 
 run bash "$REPO/tests/update.sh"
 expect "bin/update passes its own tests" 0 "0 failed"
+
+run bash "$REPO/tests/preview.sh"
+expect "bin/preview passes its own tests" 0 "0 failed"
 
 run bash "$REPO/tests/pr.sh"
 expect "bin/pr-check and bin/pr-shot pass their own tests" 0 "0 failed"

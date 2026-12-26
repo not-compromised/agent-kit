@@ -40,6 +40,7 @@ Write each answer into the project's `decisions/` as it settles.
 - **A try-out mode** on copies, with its data in a folder you name, and posting, sending and sign-ins off.
 - **Its own copy to run.** Their shortcut, scheduled task or service runs a copy in `~/apps/<name>`, never the folder agents edit.
 - **One release command.** It takes the newest commit, never unsaved edits, runs the tests on exactly that, switches it into `~/apps/<name>` keeping the app's own data, and adds a line to `RELEASED.txt` there. A failure leaves the running version as it was, and running it again finishes a half-done one.
+- **A preview**, for anything with a page a browser can show: set it up with `skills/preview/SKILL.md` once the first version runs.
 - **A check an agent can run without their screen**: a script that drives the app on copies, or a hidden desktop when `rig.md` names one.
 - **GitHub.** A private repository under their account as `origin` (`gh repo create <name> --private`), and a workflow that runs the tests on every push and pull request, on the kind of PC it runs on (`windows-latest` for Windows).
 - **A red pull request cannot merge.** Once the workflow has run, make its check required on the main branch. `gh api repos/OWNER/REPO/commits/main/check-runs --jq '.check_runs[].name'` gives its name. Write this to `ruleset.json`, with that name in place of `test`:
