@@ -140,12 +140,16 @@ finish_swap() {
   rm -f -- "${home:?}/swapping"
   rm -rf -- "${home:?}/data.last" "${home:?}/data.copy"
 }
+not_put_back() { # the backup and the "swapping" mark stay, so the next run can finish it
+  echo "NOT SHOWN  the version from before could not be put back, probably because the disk is full. Nothing is up, and its data is safe in $home/data.last. Make room, then run this again."
+  exit 1
+}
 swap_back() { # 0 once what was up before is up again, 1 when nothing was or it does not open
   if [ ! -e "$home/swapping" ]; then # it failed before anything changed
     [ -n "$(kept code)" ] && answers "$(kept port)" "$unit"
     return
   fi
-  put_back || return 1
+  put_back || not_put_back
   if [ -z "$(kept code)" ]; then
     systemctl --user disable --now --quiet "$unit" 2>/dev/null
     finish_swap
@@ -296,7 +300,10 @@ status() {
 stop() {
   local shown_port code
   hold
-  if [ -e "$home/swapping" ]; then put_back && finish_swap; fi
+  if [ -e "$home/swapping" ]; then
+    put_back || not_put_back
+    finish_swap
+  fi
   shown_port="$(kept port)" code="$(kept code)"
   systemctl --user disable --now --quiet "$unit" 2>/dev/null
   [ -n "$shown_port" ] || { echo "STOPPED  $name was not up. Its data is kept in $home/data"; return; }

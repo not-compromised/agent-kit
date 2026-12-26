@@ -176,6 +176,14 @@ for _ in $(seq 100); do [ "$(cat "$HOME/previews/page/data/names")" = spoiled ] 
 kill -KILL -- "-$cut" 2>/dev/null; wait "$cut" 2>/dev/null
 preview status
 want "preview: status says a switch was cut off" 0 "was cut off"
+mkdir "$W/full"
+printf '#!/usr/bin/env bash\ncase "$*" in *data.last*) echo "No space left on device" >&2; exit 1 ;; *) exec %s "$@" ;; esac\n' "$(command -v cp)" > "$W/full/cp"
+chmod +x "$W/full/cp"
+for command in "show page broken --replace" "stop page"; do
+  out="$(PATH="$W/full:$PATH" bash "$KIT/bin/preview" $command 2>&1)"; code=$?
+  want "preview: ${command%% *} says so when the disk is too full to go back" 1 "could not be put back"
+  [ "$(cat "$HOME/previews/page/data.last/names")" = Ada ] && ok "preview: ${command%% *} keeps the good data then" || bad "preview: ${command%% *} on a full disk" "the backup is gone"
+done
 mkdir "$W/killer"
 printf '#!/usr/bin/env bash\ncase "${@: -1}" in */data) touch "$FAKE/killed"; kill -KILL "$PPID" ;; *) exec %s "$@" ;; esac\n' "$(command -v mv)" > "$W/killer/mv"
 chmod +x "$W/killer/mv"
