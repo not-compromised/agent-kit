@@ -33,7 +33,9 @@ A machine that runs out of memory takes every thread on it down. When one is sho
 
 ## Tests on the shared pool
 
-If `pool` is a command on this machine, run a project's Linux tests with `pool run -- <command>` in the project folder. It sends the project as it is now, without the files git ignores, to a fresh machine with no internet and no logins. So the command has to install what it needs: `pool run --net -- <command>` allows that. When the pool has no room or cannot be reached, it runs the command on this machine by itself, so check the memory here first, and read what it printed to know where it ran. A test that fails there failed: never run it again somewhere else to get a pass.
+If `pool` is a command on this machine, run a project's Linux tests with `pool run -- <command>` in the project folder. It sends the project as it is now, without the files git ignores, to a fresh machine with no internet and no logins. So the command has to install what it needs: `pool run --net -- <command>` allows that. Add `--git` when the command asks git what changed: only the last commit goes along. The exit code is the command's own.
+
+`pool: NOT RUN`, with exit code 125, means nothing ran, for want of room or of the pool: neither a pass nor a fail. Then run the tests on this machine by the rules above. With a program called `sealed-run` here, the pool does that by itself and says so. A test that fails there failed: never run it again somewhere else to get a pass.
 
 A pool result is for you while you work: a pull request still waits for GitHub's checks.
 

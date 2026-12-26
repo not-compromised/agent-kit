@@ -75,7 +75,7 @@ The first time, `bin/preview` may say HTTPS certificates are off: they turn them
 
 ## 7. The shared test pool
 
-If they were given access to one, `pool status` on the server lists its machines. If `pool` is not a command there yet, whoever runs the pool has to add them: say so in the recap and carry on, because everything else works without it. Run one project's tests through it, and write the command that worked into that project's notes.
+If they were given an invite to one, an agent on the server runs `pool enroll <invite>` once. An invite works one time and for a few days, and goes in no file. `pool status` then lists the pool's machines. If `pool` is not a command there yet, whoever runs the pool has to add them: say so in the recap and carry on, because everything else works without it. Run one project's tests through it, and write the command that worked into that project's notes.
 
 ## Done when
 
