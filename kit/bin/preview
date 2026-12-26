@@ -28,7 +28,16 @@ value() { # file key: the text after the first "key=", with a leading ~/ made th
 ts() { tailscale "$@" 2>/dev/null || sudo -n tailscale "$@" 2>/dev/null; }
 node_name() { ts status --json | jq -r 'select(.BackendState == "Running") | .Self.DNSName // empty' 2>/dev/null | sed 's/\.$//'; }
 served_to() { ts serve status --json | jq -r --arg p ":$1" '[.Web // {} | to_entries[] | select(.key | endswith($p)) | .value.Handlers["/"].Proxy // "something else"] | first // empty' 2>/dev/null; }
-public() { ts serve status --json | jq -e --arg p ":$1" '.AllowFunnel // {} | to_entries | any(.value and (.key | endswith($p)))' >/dev/null 2>&1; }
+exposure() { # prints private, public or unknown. Funnel on any port counts: it can lead to any page here
+  local config
+  command -v tailscale >/dev/null 2>&1 || { echo private; return; }
+  config="$(ts serve status --json)"
+  case "$(printf '%s' "$config" | jq -r '[., (.Foreground // {} | .[])] | map(.AllowFunnel // {} | .[]) | any' 2>/dev/null)" in
+    false) echo private ;;
+    true) echo public ;;
+    *) if [ -n "$(node_name)" ]; then echo unknown; else echo private; fi ;;
+  esac
+}
 answers() { # port unit: 0 once the page answers without a server error
   local code _
   for _ in $(seq 1 "${KIT_PREVIEW_WAIT:-60}"); do
@@ -96,7 +105,10 @@ show() {
   if ! systemctl --user is-active --quiet "$unit" && taken "$port"; then
     setup_error "something else on this machine uses port $port. Give this project another in previews/$name."
   fi
-  if public "$port"; then setup_error "port $port is open to the internet through Tailscale Funnel. Turn that off first."; fi
+  case "$(exposure)" in
+    public) setup_error "Tailscale Funnel is on, so this machine is open to the internet. Turn it off first: tailscale funnel reset" ;;
+    unknown) setup_error "Tailscale did not say whether this machine is open to the internet, so nothing was changed" ;;
+  esac
   target="$(served_to "$port")"
   case "$target" in '' | "http://127.0.0.1:$port") ;; *) setup_error "the address with port $port already shows $target. Give this project another in previews/$name." ;; esac
 
@@ -144,6 +156,11 @@ show() {
     echo "HERE ONLY  http://localhost:$port  Tailscale did not share it. HTTPS certificates may be off: the person turns them on at the Tailscale admin page, under DNS."
     exit 3
   fi
+  if [ "$(exposure)" != private ]; then
+    systemctl --user disable --now --quiet "$unit"
+    echo "NOT SHOWN  Tailscale Funnel came on meanwhile, or Tailscale stopped answering, so the preview was taken down. Turn Funnel off, then show it again."
+    exit 1
+  fi
   echo "SHOWING  https://$node:$port"
 }
 
@@ -160,6 +177,7 @@ status() {
     echo "$name  $(kept branch) at $(kept commit), since $(kept when)  $url"
   done
   [ -n "$any" ] || echo "no project has a preview yet"
+  [ "$(exposure)" = private ] || echo "WARNING  Tailscale Funnel is on or could not be checked: previews may be open to the internet"
 }
 
 stop() {

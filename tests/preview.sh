@@ -68,10 +68,11 @@ mode="$(cat "$FAKE/mode")"
 [ "$mode" = signed-out ] && { echo '{"BackendState":"NeedsLogin"}'; exit 0; }
 case "$*" in
   "status --json") echo '{"BackendState":"Running","Self":{"DNSName":"server.example.ts.net."},"Peer":{"x":{"DNSName":"other.example.ts.net."}}}' ;;
-  "serve status --json") cat "$FAKE/serve" ;;
+  "serve status --json") [ "$mode" = no-answer ] && exit 1; cat "$FAKE/serve" ;;
   "serve --bg --yes --https="*)
     [ "$mode" = no-https ] && exit 1
-    printf '{"Web":{"server.example.ts.net:%s":{"Handlers":{"/":{"Proxy":"%s"}}}}}\n' "${4#--https=}" "$5" > "$FAKE/serve" ;;
+    funnel='{}'; [ "$mode" = funnel-comes-on ] && funnel='{"server.example.ts.net:8443":true}'
+    printf '{"AllowFunnel":%s,"Web":{"server.example.ts.net:%s":{"Handlers":{"/":{"Proxy":"%s"}}}}}\n' "$funnel" "${4#--https=}" "$5" > "$FAKE/serve" ;;
   "serve --yes --https="*" off") echo '{}' > "$FAKE/serve" ;;
   *) exit 1 ;;
 esac
@@ -151,9 +152,27 @@ want "preview: a failed setup leaves what is showing" 1 "setup failed on main: n
 [ "$(page "")" = third ] && ok "preview: still the last version after a failed setup" || bad "preview: after failed setup" "$(page "")"
 conf
 
-printf '{"AllowFunnel":{"server.example.ts.net:%s":true}}\n' "$PORT" > "$FAKE/serve"
+for config in '{"AllowFunnel":{"server.example.ts.net:PORT":true}}' \
+  '{"AllowFunnel":{"server.example.ts.net:8443":true},"Web":{"server.example.ts.net:8443":{"Handlers":{"/":{"Proxy":"http://localhost:PORT"}}}}}' \
+  '{"Foreground":{"a":{"AllowFunnel":{"server.example.ts.net:443":true}}}}'; do
+  printf '%s\n' "${config//PORT/$PORT}" > "$FAKE/serve"
+  preview show page feat/new
+  want "preview: refused while the internet can reach this machine: ${config:0:40}" 2 "Tailscale Funnel is on"
+done
+preview status
+want "preview: status warns about it too" 0 "WARNING  Tailscale Funnel"
+echo no-answer > "$FAKE/mode"
 preview show page feat/new
-want "preview: a port open to the internet is refused" 2 "Tailscale Funnel"
+want "preview: refused when Tailscale cannot say" 2 "did not say whether"
+echo '{}' > "$FAKE/serve"
+echo funnel-comes-on > "$FAKE/mode"
+preview show page feat/new
+want "preview: taken down when Funnel comes on meanwhile" 1 "the preview was taken down"
+[ -z "$(page "")" ] && ok "preview: nothing answers after that" || bad "preview: after Funnel" "still up"
+echo normal > "$FAKE/mode"
+echo '{}' > "$FAKE/serve"
+preview show page feat/new
+want "preview: comes back once Funnel is off" 0 "SHOWING"
 printf '{"Web":{"server.example.ts.net:%s":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:3773"}}}}}\n' "$PORT" > "$FAKE/serve"
 preview show page feat/new
 want "preview: an address that shows something else is not taken over" 2 "already shows http://127.0.0.1:3773"
