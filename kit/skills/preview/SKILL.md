@@ -37,7 +37,7 @@ Once the work is merged or dropped, run `preview show <project> main`, so the ad
 
 ## Set one up
 
-1. The project needs a command that starts it as a page. It must listen on `$HOST` and `$PORT` and keep everything it saves in `$PREVIEW_DATA`. If it has none, add one as a change of its own.
+1. The project needs a command that starts it as a page. It must listen on `$HOST` and `$PORT` and on nothing else, which `bin/preview` checks for that port, and keep everything it saves in `$PREVIEW_DATA`. If it has none, add one as a change of its own.
 2. With `$PREVIEW` set, it sends, posts, buys and signs in to nothing.
 3. Write `previews/<project>` in the kit. Only `folder`, `port` and `run` are needed:
 

@@ -16,7 +16,7 @@ setup_error() { echo "NOT SHOWN  $*"; exit 2; }
 [ -n "${HOME:-}" ] || setup_error "the home folder is not known here"
 ROOT="${KIT_PREVIEWS:-$HOME/previews}"
 UNITS="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
-for tool in git curl jq flock systemctl systemd-run; do
+for tool in git curl jq flock ss systemctl systemd-run; do
   command -v "$tool" >/dev/null 2>&1 || setup_error "$tool is missing on this machine"
 done
 
@@ -53,13 +53,25 @@ keep_private() { # after anything starts: takes it down again unless it is certa
   echo "NOT SHOWN  Tailscale Funnel is on, or Tailscale did not say whether it is, so the preview was taken down. Run: tailscale funnel reset. Then show it again."
   exit 1
 }
-answers() { # port unit: 0 once the page opens, 1 when its unit stops for good or time runs out
+only_here() { # port: 0 when it listens on this machine's own loopback address and nowhere else
+  local sockets
+  sockets="$(ss -ltnH "sport = :$1")" && [ -n "$sockets" ] || return 1
+  ! printf '%s\n' "$sockets" | awk '{ print $4 }' | grep -qvE '^(127\.[0-9.]+|\[::1\]|\[::ffff:127\.[0-9.]+\]):[0-9]+$'
+}
+why="does not open"
+answers() { # port unit: 0 once the page opens, 1 when its unit stops for good, time runs out or others could reach it
   local code _
+  why="does not open"
   for _ in $(seq 1 "${KIT_PREVIEW_WAIT:-60}"); do
     case "$(systemctl --user is-active "$2")" in
       active)
         code="$(curl -s -o /dev/null --max-time 5 -w '%{http_code}' "http://127.0.0.1:$1/")"
-        case "$code" in [23]??) return 0 ;; esac ;;
+        case "$code" in
+          [23]??)
+            only_here "$1" && return 0
+            why="listens on more than 127.0.0.1, so others on the network could reach it. Its run command has to listen on \$HOST"
+            return 1 ;;
+        esac ;;
       inactive | failed) return 1 ;;
     esac
     sleep 1
@@ -237,7 +249,7 @@ show() {
 
   if ! try_out "$new_code"; then
     sweep "$old_code" ""
-    echo "NOT SHOWN  $branch does not open, so ${held:-nothing} is still what is up (why: $log)"
+    echo "NOT SHOWN  $branch $why. ${held:-Nothing} is still what is up (more: $log)"
     exit 1
   fi
   if ! swap_in "$new_code" "$branch" "$commit" || ! answers "$port" "$unit"; then

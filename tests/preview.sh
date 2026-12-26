@@ -126,6 +126,7 @@ g -C "$P" switch -qc feat/new && echo "second" > "$P/page" && g -C "$P" commit -
 g -C "$P" switch -qc broken main && echo 'raise SystemExit("no page today")' > "$P/serve.py" && g -C "$P" commit -qam "broken"
 g -C "$P" switch -qc fussy main && sed -i "s/^http.server/if os.environ['PORT'] == '$PORT': open(os.path.join(os.environ['PREVIEW_DATA'], 'names'), 'w').write('spoiled'); raise SystemExit('not on this port')\n&/" "$P/serve.py" && g -C "$P" commit -qam "fussy"
 g -C "$P" switch -qc slow main && sed -i "s/^http.server/if os.environ['PORT'] == '$PORT': open(os.path.join(os.environ['PREVIEW_DATA'], 'names'), 'w').write('spoiled'); import time; time.sleep(60)\n&/" "$P/serve.py" && g -C "$P" commit -qam "slow"
+g -C "$P" switch -qc open main && echo "open" > "$P/page" && sed -i 's/os.environ\["HOST"\]/"0.0.0.0"/' "$P/serve.py" && g -C "$P" commit -qam "open to the network"
 g -C "$P" switch -qc greedy main && echo "greedy" > "$P/page" && sed -i '1a open(os.path.join(os.environ["PREVIEW_DATA"], "names"), "w").write("spoiled"); raise SystemExit("and then it stops")' "$P/serve.py" && g -C "$P" commit -qam "greedy"
 g -C "$P" switch -q main
 
@@ -161,8 +162,11 @@ want "preview: status names the branch and address" 0 "page  feat/new at $(git -
 preview show page broken
 want "preview: another thread's branch is not replaced unasked" 1 "feat/new is up since"
 preview show page broken --replace
-want "preview: a version that does not open never replaces the last one" 1 "feat/new is still what is up"
+want "preview: a version that does not open never replaces the last one" 1 "broken does not open. feat/new is still what is up"
 [ "$(page "")" = second ] && ok "preview: the last version still shows" || bad "preview: last version" "$(page "")"
+preview show page open --replace
+want "preview: a page that listens on every network is refused" 1 "open listens on more than 127.0.0.1"
+[ "$(page "")" = second ] && ok "preview: and the last version still shows" || bad "preview: after a page open to the network" "$(page "")"
 preview show page greedy --replace
 [ "$code" = 1 ] && [ "$(page names)" = Ada ] && ok "preview: a version tried out works on a copy of the data" || bad "preview: data in a try-out" "$code: $out $(page names)"
 preview show page fussy --replace
