@@ -124,7 +124,8 @@ g -C "$P" add serve.py page && g -C "$P" commit -qm "the first page"
 g -C "$P" remote add origin "$W/github.git" && g -C "$P" push -q origin main
 g -C "$P" switch -qc feat/new && echo "second" > "$P/page" && g -C "$P" commit -qam "the second page"
 g -C "$P" switch -qc broken main && echo 'raise SystemExit("no page today")' > "$P/serve.py" && g -C "$P" commit -qam "broken"
-g -C "$P" switch -qc fussy main && sed -i "s/^http.server/if os.environ['PORT'] == '$PORT': raise SystemExit('not on this port')\n&/" "$P/serve.py" && g -C "$P" commit -qam "fussy"
+g -C "$P" switch -qc fussy main && sed -i "s/^http.server/if os.environ['PORT'] == '$PORT': open(os.path.join(os.environ['PREVIEW_DATA'], 'names'), 'w').write('spoiled'); raise SystemExit('not on this port')\n&/" "$P/serve.py" && g -C "$P" commit -qam "fussy"
+g -C "$P" switch -qc slow main && sed -i "s/^http.server/if os.environ['PORT'] == '$PORT': open(os.path.join(os.environ['PREVIEW_DATA'], 'names'), 'w').write('spoiled'); import time; time.sleep(60)\n&/" "$P/serve.py" && g -C "$P" commit -qam "slow"
 g -C "$P" switch -qc greedy main && echo "greedy" > "$P/page" && sed -i '1a open(os.path.join(os.environ["PREVIEW_DATA"], "names"), "w").write("spoiled"); raise SystemExit("and then it stops")' "$P/serve.py" && g -C "$P" commit -qam "greedy"
 g -C "$P" switch -q main
 
@@ -166,9 +167,18 @@ preview show page greedy --replace
 [ "$code" = 1 ] && [ "$(page names)" = Ada ] && ok "preview: a version tried out works on a copy of the data" || bad "preview: data in a try-out" "$code: $out $(page names)"
 preview show page fussy --replace
 want "preview: one that opens when tried but not at its address is swapped back" 1 "feat/new is back up"
-[ "$(page "")" = second ] && ok "preview: the last version is back" || bad "preview: swapped back" "$(page "")"
+[ "$(page "")" = second ] && [ "$(page names)" = Ada ] && ok "preview: the last version is back, with its data" || bad "preview: swapped back" "$(page "")"
 preview status
 want "preview: status names the version that is back" 0 "page  feat/new at"
+KIT_PREVIEW_WAIT=60 setsid bash "$KIT/bin/preview" show page slow --replace > /dev/null 2>&1 &
+cut=$!
+for _ in $(seq 100); do [ "$(cat "$HOME/previews/page/data/names")" = spoiled ] && break; sleep 0.1; done
+kill -KILL -- "-$cut" 2>/dev/null; wait "$cut" 2>/dev/null
+preview status
+want "preview: status says a switch was cut off" 0 "was cut off"
+preview show page broken --replace
+want "preview: after a cut-off switch the last version comes back first" 1 "so feat/new was put back first"
+[ "$(page "")" = second ] && [ "$(page names)" = Ada ] && ok "preview: it is up again with its data" || bad "preview: after a cut-off switch" "$(page "") $(page names)"
 mkdir "$HOME/previews/page/code-cutoff.data" && : > "$HOME/previews/page/code-cutoff.start"
 g -C "$P" worktree add -q --detach "$HOME/previews/page/code-cutoff" main
 preview show page broken --replace
@@ -245,6 +255,17 @@ cp "$KIT/previews/page" "$KIT/previews/twin"
 preview show twin main
 want "preview: two projects cannot have the same port" 2 "previews/page already has port $PORT"
 mv "$KIT/previews/twin" "$W/twin"
+sed "s/^port=.*/port=$((PORT > 60000 ? PORT - 7 : PORT + 7))/" "$KIT/previews/page" > "$KIT/previews/page-try"
+preview show page-try main
+want "preview: a project whose name ends in -try is shown" 0 "SHOWING"
+echo '{}' > "$FAKE/serve"
+preview show page feat/new
+preview status
+want "preview: trying out one project leaves the other up" 0 "page-try  main at"
+echo '{}' > "$FAKE/serve"
+preview stop page-try
+mv "$KIT/previews/page-try" "$W/page-try"
+printf '{"Web":{"server.example.ts.net:%s":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:%s"}}}}}\n' "$PORT" "$PORT" > "$FAKE/serve"
 
 preview stop page
 want "preview: stop takes it down" 0 "STOPPED  page"

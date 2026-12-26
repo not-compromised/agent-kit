@@ -97,7 +97,7 @@ restart() {
   systemctl --user restart "$unit" 9>&-
 }
 try_out() { # code-folder: runs it on a port and data of its own, and says whether its page opens
-  local try="kit-preview-$name-try" port="" n result
+  local try="kit-try-$name" port="" n result
   for n in $(seq 1 50); do
     port=$((20000 + (RANDOM + n) % 10000))
     taken "$port" || break
@@ -110,8 +110,9 @@ try_out() { # code-folder: runs it on a port and data of its own, and says wheth
   systemctl --user stop "$try.service" 2>/dev/null
   return "$result"
 }
-swap_in() { # code-folder branch commit. What is up now is kept as *.last, for swap_back
-  local file
+# While "swapping" exists, a switch is unfinished: what was up before is in *.last, and data.last is
+# there only once it is whole. The next show or stop goes back to it first.
+swap_in() { # code-folder branch commit
   mkdir -p "$UNITS" || return 1
   touch "$UNITS/$unit" "$home/start" "$home/shown"
   cp "$UNITS/$unit" "$home/unit.last" && cp "$home/start" "$home/start.last" && cp "$home/shown" "$home/shown.last" || return 1
@@ -120,10 +121,45 @@ swap_in() { # code-folder branch commit. What is up now is kept as *.last, for s
   printf '%s\n' "[Unit]" "Description=Preview of $name" "StartLimitIntervalSec=300" "StartLimitBurst=5" "" \
     "[Service]" "ExecStart=/bin/bash \"${home//%/%%}/start\"" "MemoryMax=$memory" "Restart=on-failure" "RestartSec=5" "" \
     "[Install]" "WantedBy=default.target" > "$home/unit.new" || return 1
+  rm -rf -- "${home:?}/data.last" "${home:?}/data.copy"
+  : > "$home/swapping" || return 1
+  systemctl --user stop "$unit" 2>/dev/null
+  cp -a "$home/data" "$home/data.copy" && mv "$home/data.copy" "$home/data.last" || return 1
   mv "$home/unit.new" "$UNITS/$unit" && mv "$home/start.new" "$home/start" && mv "$home/shown.new" "$home/shown" && restart
 }
-swap_back() {
-  cp "$home/unit.last" "$UNITS/$unit" && cp "$home/start.last" "$home/start" && cp "$home/shown.last" "$home/shown" && restart
+put_back() { # the files and data from before the switch, with nothing running
+  systemctl --user stop "$unit" 2>/dev/null
+  if [ -d "$home/data.last" ]; then
+    rm -rf -- "${home:?}/data"
+    mv "$home/data.last" "$home/data" || return 1
+  fi
+  cp "$home/unit.last" "$UNITS/$unit" && cp "$home/start.last" "$home/start" && cp "$home/shown.last" "$home/shown"
+}
+finish_swap() {
+  rm -f -- "${home:?}/swapping"
+  rm -rf -- "${home:?}/data.last" "${home:?}/data.copy"
+}
+swap_back() { # 0 once what was up before is up again, 1 when nothing was or it does not open
+  if [ ! -e "$home/swapping" ]; then # it failed before anything changed
+    [ -n "$(kept code)" ] && answers "$(kept port)" "$unit"
+    return
+  fi
+  put_back || return 1
+  if [ -z "$(kept code)" ]; then
+    systemctl --user disable --now --quiet "$unit" 2>/dev/null
+    finish_swap
+    return 1
+  fi
+  restart && answers "$(kept port)" "$unit" && finish_swap
+}
+recover() {
+  [ -e "$home/swapping" ] || return 0
+  keep_private
+  if swap_back; then echo "note  the last switch was cut off, so $(kept branch) was put back first"
+  elif [ -e "$home/swapping" ]; then
+    echo "note  the last switch was cut off, and $(kept branch) does not open any more"
+    finish_swap
+  fi
 }
 drop() { # a code folder this script made; anything git will not remove stays
   case "$1" in "$home"/code-*) ;; *) return ;; esac
@@ -148,6 +184,7 @@ show() {
   local branch="$1" replace="$2" commit remote="" held="" old_code new_code log node target address code
   git -C "$folder" rev-parse --git-dir >/dev/null 2>&1 || setup_error "$folder is not a project with a history"
   hold
+  recover
   log="$home/build.log"
   git -C "$folder" fetch -q origin >/dev/null 2>&1 || echo "note  GitHub could not be reached, so this uses what is on this machine"
   commit="$(git -C "$folder" rev-parse -q --verify "refs/heads/$branch^{commit}")"
@@ -200,17 +237,19 @@ show() {
   fi
   if ! swap_in "$new_code" "$branch" "$commit" || ! answers "$port" "$unit"; then
     journalctl --user -u "$unit" -n 40 --no-pager >> "$log" 2>/dev/null
-    if [ -n "$old_code" ] && [ -d "$old_code" ] && swap_back && answers "$port" "$unit"; then
+    if swap_back; then
       sweep "$old_code" ""
       keep_private
       echo "NOT SHOWN  $branch opened when tried but not at its address (why: $log). $held is back up."
     else
       systemctl --user disable --now --quiet "$unit"
-      [ -n "$old_code" ] || { : > "$home/shown"; sweep "" ""; }
+      finish_swap
+      sweep "$old_code" ""
       echo "NOT SHOWN  $branch opened when tried but not at its address (why: $log). Nothing is up now."
     fi
     exit 1
   fi
+  finish_swap
   sweep "$new_code" ""
   keep_private
   echo "$branch  $(git -C "$folder" log -1 --format='%h %s' "$commit")"
@@ -242,6 +281,7 @@ status() {
     any=1
     (load "${file##*/}") || continue
     load "${file##*/}"
+    if [ -e "$home/swapping" ]; then echo "$name  a switch is under way or was cut off; the next show or stop puts it right"; continue; fi
     if ! systemctl --user is-active --quiet "$unit"; then echo "$name  not running"; continue; fi
     node="$(node_name)"
     if [ -n "$node" ] && [ "$(served_to "$port")" = "http://127.0.0.1:$port" ]; then url="https://$node:$port"
@@ -255,6 +295,7 @@ status() {
 stop() {
   local shown_port code
   hold
+  if [ -e "$home/swapping" ]; then put_back && finish_swap; fi
   shown_port="$(kept port)" code="$(kept code)"
   systemctl --user disable --now --quiet "$unit" 2>/dev/null
   [ -n "$shown_port" ] || { echo "STOPPED  $name was not up. Its data is kept in $home/data"; return; }
