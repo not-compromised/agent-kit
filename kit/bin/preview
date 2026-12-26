@@ -127,13 +127,14 @@ swap_in() { # code-folder branch commit
   cp -a "$home/data" "$home/data.copy" && mv "$home/data.copy" "$home/data.last" || return 1
   mv "$home/unit.new" "$UNITS/$unit" && mv "$home/start.new" "$home/start" && mv "$home/shown.new" "$home/shown" && restart
 }
-put_back() { # the files and data from before the switch, with nothing running
+put_back() { # the files and data from before the switch, with nothing running. The *.last copies stay, so it can run again
   systemctl --user stop "$unit" 2>/dev/null
-  if [ -d "$home/data.last" ]; then
-    rm -rf -- "${home:?}/data"
-    mv "$home/data.last" "$home/data" || return 1
-  fi
-  cp "$home/unit.last" "$UNITS/$unit" && cp "$home/start.last" "$home/start" && cp "$home/shown.last" "$home/shown"
+  cp "$home/unit.last" "$UNITS/$unit" && cp "$home/start.last" "$home/start" && cp "$home/shown.last" "$home/shown" || return 1
+  [ -d "$home/data.last" ] || return 0
+  rm -rf -- "${home:?}/data.copy"
+  cp -a "$home/data.last" "$home/data.copy" || return 1
+  rm -rf -- "${home:?}/data"
+  mv "$home/data.copy" "$home/data"
 }
 finish_swap() {
   rm -f -- "${home:?}/swapping"

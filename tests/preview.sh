@@ -176,6 +176,11 @@ for _ in $(seq 100); do [ "$(cat "$HOME/previews/page/data/names")" = spoiled ] 
 kill -KILL -- "-$cut" 2>/dev/null; wait "$cut" 2>/dev/null
 preview status
 want "preview: status says a switch was cut off" 0 "was cut off"
+mkdir "$W/killer"
+printf '#!/usr/bin/env bash\ncase "${@: -1}" in */data) touch "$FAKE/killed"; kill -KILL "$PPID" ;; *) exec %s "$@" ;; esac\n' "$(command -v mv)" > "$W/killer/mv"
+chmod +x "$W/killer/mv"
+PATH="$W/killer:$PATH" bash "$KIT/bin/preview" show page broken --replace > /dev/null 2>&1
+[ -e "$FAKE/killed" ] && [ ! -d "$HOME/previews/page/data" ] && ok "preview: the way back is cut off too, with the data out of place" || bad "preview: cutting off the way back" "it was not"
 preview show page broken --replace
 want "preview: after a cut-off switch the last version comes back first" 1 "so feat/new was put back first"
 [ "$(page "")" = second ] && [ "$(page names)" = Ada ] && ok "preview: it is up again with its data" || bad "preview: after a cut-off switch" "$(page "") $(page names)"
