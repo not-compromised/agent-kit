@@ -127,6 +127,7 @@ g -C "$P" switch -qc broken main && echo 'raise SystemExit("no page today")' > "
 g -C "$P" switch -qc fussy main && sed -i "s/^http.server/if os.environ['PORT'] == '$PORT': open(os.path.join(os.environ['PREVIEW_DATA'], 'names'), 'w').write('spoiled'); raise SystemExit('not on this port')\n&/" "$P/serve.py" && g -C "$P" commit -qam "fussy"
 g -C "$P" switch -qc slow main && sed -i "s/^http.server/if os.environ['PORT'] == '$PORT': open(os.path.join(os.environ['PREVIEW_DATA'], 'names'), 'w').write('spoiled'); import time; time.sleep(60)\n&/" "$P/serve.py" && g -C "$P" commit -qam "slow"
 g -C "$P" switch -qc open main && echo "open" > "$P/page" && sed -i 's/os.environ\["HOST"\]/"0.0.0.0"/' "$P/serve.py" && g -C "$P" commit -qam "open to the network"
+g -C "$P" switch -qc late main && echo "late" > "$P/page" && sed -i 's/^http.server.*/import threading\nport = int(os.environ["PORT"])\nfirst = http.server.ThreadingHTTPServer(("127.0.0.1", port), Page)\nthreading.Timer(6, first.shutdown).start()\nfirst.serve_forever(); first.server_close()\nhttp.server.ThreadingHTTPServer(("0.0.0.0", port), Page).serve_forever()/' "$P/serve.py" && g -C "$P" commit -qam "open to the network later on"
 g -C "$P" switch -qc greedy main && echo "greedy" > "$P/page" && sed -i '1a open(os.path.join(os.environ["PREVIEW_DATA"], "names"), "w").write("spoiled"); raise SystemExit("and then it stops")' "$P/serve.py" && g -C "$P" commit -qam "greedy"
 g -C "$P" switch -q main
 
@@ -246,6 +247,18 @@ echo normal > "$FAKE/mode"
 echo '{}' > "$FAKE/serve"
 preview show page feat/new
 want "preview: comes back once Funnel is off" 0 "SHOWING"
+preview show page late --replace
+want "preview: a page that opens to the network only later is shown at first" 0 "SHOWING"
+for _ in $(seq 150); do [ -z "$(ss -ltnH "sport = :$PORT")" ] && [ -n "$(grep others "$FAKE/kit-preview-page.service.log")" ] && break; sleep 0.1; done
+[ -z "$(page "")" ] && ok "preview: and is stopped once others on the network could reach it" || bad "preview: open to the network later" "still up: $(ss -ltnH "sport = :$PORT")"
+preview status
+want "preview: status says where to read why" 0 "page  not running (why: preview log page)"
+preview log page
+want "preview: the log says it was stopped for that" 0 "others on the network could reach it"
+preview show page feat/new --replace
+want "preview: the next version comes up as usual" 0 "SHOWING"
+sleep 5
+[ "$(page "")" = third ] && ok "preview: a page that stays on this machine is left running" || bad "preview: left running" "$(page "")"
 printf '{"Web":{"server.example.ts.net:%s":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:3773"}}}}}\n' "$PORT" > "$FAKE/serve"
 preview show page feat/new
 want "preview: an address that shows something else is not taken over" 2 "already shows http://127.0.0.1:3773"
