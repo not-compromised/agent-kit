@@ -1,0 +1,355 @@
+#!/usr/bin/env bash
+# One standing preview for each project, at an address that never changes. Runs on the Linux server:
+#   bash ~/kit/bin/preview show <project> <branch> [--replace]
+#   bash ~/kit/bin/preview status | log <project> | stop <project>
+# ~/kit/previews/<project> says how the project starts (skills/preview/SKILL.md, "Set one up").
+# A new version is built beside the one showing and has to answer on a port and data of its own
+# before it takes over, so a broken one never touches what is up. It is shared on the person's own
+# Tailscale only, never the internet.
+# Exit: 0 done.  1 not shown, and what was showing still is.  2 usage or setup.  3 running, but here only.
+set -u
+KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)" || exit 2
+usage() { echo "NOT SHOWN  usage: preview show <project> <branch> [--replace] | status | log <project> | stop <project>"; exit 2; }
+setup_error() { echo "NOT SHOWN  $*"; exit 2; }
+
+[ "$(uname -s)" = Linux ] || setup_error "previews run on the Linux server. Push the branch and have an agent there show it (skills/fleet/SKILL.md)."
+[ -n "${HOME:-}" ] || setup_error "the home folder is not known here"
+ROOT="${KIT_PREVIEWS:-$HOME/previews}"
+UNITS="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+for tool in git curl jq flock ss systemctl systemd-run; do
+  command -v "$tool" >/dev/null 2>&1 || setup_error "$tool is missing on this machine"
+done
+
+value() { # file key: the text after the first "key=", with a leading ~/ made the home folder
+  local v
+  v="$(tr -d '\r' < "$1" | sed -n "s/^$2=//p" | head -n 1)"
+  case "$v" in '~/'*) v="$HOME/${v#'~/'}" ;; esac
+  printf '%s' "$v"
+}
+ts() { tailscale "$@" 2>/dev/null || sudo -n tailscale "$@" 2>/dev/null; }
+node_name() { ts status --json | jq -r 'select(.BackendState == "Running") | .Self.DNSName // empty' 2>/dev/null | sed 's/\.$//'; }
+served_to() { # what the port shows on Tailscale now: an address, "something else", or nothing
+  ts serve status --json | jq -r --arg n "$1" '
+    if (.TCP // {} | .[$n].TCPForward // "") != "" then "something else"
+    else [.Web // {} | to_entries[] | select(.key | endswith(":" + $n)) | .value.Handlers | if keys == ["/"] then .["/"].Proxy // "something else" else "something else" end] | first // empty end' 2>/dev/null
+}
+exposure() { # prints private, public or unknown. Funnel on any port counts: it can lead to any page here
+  local config
+  command -v tailscale >/dev/null 2>&1 || { echo private; return; }
+  config="$(ts serve status --json)"
+  case "$(printf '%s' "$config" | jq -r '[., (.Foreground // {} | .[])] | map(.AllowFunnel // {} | .[]) | any' 2>/dev/null)" in
+    false) echo private ;;
+    true) echo public ;;
+    *)
+      case "$(ts status --json | jq -r '.BackendState // empty' 2>/dev/null)" in
+        NeedsLogin | NoState | Stopped) echo private ;;
+        *) echo unknown ;;
+      esac ;;
+  esac
+}
+keep_private() { # after anything starts: takes it down again unless it is certain nobody outside can reach it
+  [ "$(exposure)" = private ] && return
+  systemctl --user disable --now --quiet "$unit"
+  echo "NOT SHOWN  Tailscale Funnel is on, or Tailscale did not say whether it is, so the preview was taken down. Run: tailscale funnel reset. Then show it again."
+  exit 1
+}
+only_here() { # port: 0 when it listens on this machine's own loopback address and nowhere else, 2 when nothing listens
+  local sockets
+  sockets="$(ss -ltnH "sport = :$1")" || return 1
+  [ -n "$sockets" ] || return 2
+  ! printf '%s\n' "$sockets" | awk '{ print $4 }' | grep -qvE '^(127\.[0-9.]+|\[::1\]|\[::ffff:127\.[0-9.]+\]):[0-9]+$'
+}
+guard() { # port unit mark: runs beside a standing page for as long as it is up, since a page can open to the network later on
+  while sleep 2 && kill -0 "$$" 2>/dev/null; do
+    only_here "$1"
+    case "$?" in 0 | 2) continue ;; esac
+    : > "$3" # its launcher does not start again while this is there
+    echo "STOPPED  others on the network could reach it, or that could not be checked. Its run command has to listen on \$HOST and nothing else"
+    systemctl --user stop --no-block "$2" || kill -KILL "$$"
+  done
+}
+why="does not open"
+answers() { # port unit: 0 once the page opens, 1 when its unit stops for good, time runs out or others could reach it
+  local code _
+  why="does not open"
+  for _ in $(seq 1 "${KIT_PREVIEW_WAIT:-60}"); do
+    case "$(systemctl --user is-active "$2")" in
+      active)
+        code="$(curl -s -o /dev/null --max-time 5 -w '%{http_code}' "http://127.0.0.1:$1/")"
+        case "$code" in
+          [23]??)
+            only_here "$1" && return 0
+            why="listens on more than 127.0.0.1, so others on the network could reach it. Its run command has to listen on \$HOST"
+            return 1 ;;
+        esac ;;
+      inactive | failed) return 1 ;;
+    esac
+    sleep 1
+  done
+  return 1
+}
+taken() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+
+name_ok() { case "$1" in '' | README* | *[!A-Za-z0-9_-]*) return 1 ;; esac; }
+load() {
+  name_ok "$1" || usage
+  name="$1" conf="$KIT/previews/$1" home="$ROOT/$1" unit="kit-preview-$1.service"
+  [ -f "$conf" ] || setup_error "previews/$1 is not in the kit. \"Set one up\" in skills/preview/SKILL.md says how to write it."
+  folder="$(value "$conf" folder)" port="$(value "$conf" port)" run="$(value "$conf" run)"
+  setup="$(value "$conf" setup)" seed="$(value "$conf" seed)" memory="$(value "$conf" memory)"
+  [ -n "$folder" ] && [ -n "$port" ] && [ -n "$run" ] || setup_error "previews/$1 needs folder=, port= and run="
+  case "$port" in *[!0-9]* | ??????*) setup_error "port=$port in previews/$1 is not a port" ;; esac
+  [ "$port" -ge 1024 ] && [ "$port" -le 65535 ] || setup_error "port=$port in previews/$1 has to be from 1024 to 65535"
+  local other
+  for other in "$KIT"/previews/*; do
+    [ "$other" = "$conf" ] || ! name_ok "${other##*/}" || [ "$(value "$other" port)" != "$port" ] ||
+      setup_error "previews/${other##*/} already has port $port. Give $1 another."
+  done
+  case "${memory:=1500M}" in *[!0-9MG]* | [MG]*) setup_error "memory=$memory in previews/$1 is not a size such as 1500M" ;; esac
+}
+launcher() { # file code-folder port data-folder [unit to guard, and the mark that it was stopped]
+  {
+    printf '#!/usr/bin/env bash\ncd %q || exit 1\n' "$2"
+    printf 'export PATH=%q HOST=127.0.0.1 PORT=%q PREVIEW=1 PREVIEW_DATA=%q\n' "$PATH" "$3" "$4"
+    [ -z "${5:-}" ] || { declare -f only_here guard; printf '[ ! -e %q ] || exit 0\n(guard %q %q %q &)\n' "$6" "$3" "$5" "$6"; }
+    printf '%s\n' "$run"
+  } > "$1"
+}
+restart() {
+  rm -f -- "${home:?}/opened-up"
+  systemctl --user daemon-reload && systemctl --user enable --quiet "$unit" || return 1
+  systemctl --user reset-failed "$unit" 2>/dev/null
+  systemctl --user restart "$unit" 9>&-
+}
+try_out() { # code-folder: runs it on a port and data of its own, and says whether its page opens
+  local try="kit-try-$name" port="" n result
+  for n in $(seq 1 50); do
+    port=$((20000 + (RANDOM + n) % 10000))
+    taken "$port" || break
+  done
+  systemctl --user stop "$try.service" 2>/dev/null
+  mkdir -p "$1.data" && cp -a "$home/data/." "$1.data/" && launcher "$1.start" "$1" "$port" "$1.data" || return 1
+  systemd-run --user --quiet --collect --unit="$try" -p "MemoryMax=$memory" -p RuntimeMaxSec=600 -p TimeoutStopSec=10 /bin/bash "$1.start" 9>&- || return 1
+  answers "$port" "$try.service"; result=$?
+  journalctl --user -u "$try.service" -n 40 --no-pager >> "$home/build.log" 2>/dev/null
+  systemctl --user stop "$try.service" 2>/dev/null
+  return "$result"
+}
+# While "swapping" exists, a switch is unfinished: what was up before is in *.last, and data.last is
+# there only once it is whole. The next show or stop goes back to it first.
+swap_in() { # code-folder branch commit
+  mkdir -p "$UNITS" || return 1
+  touch "$UNITS/$unit" "$home/start" "$home/shown"
+  cp "$UNITS/$unit" "$home/unit.last" && cp "$home/start" "$home/start.last" && cp "$home/shown" "$home/shown.last" || return 1
+  launcher "$home/start.new" "$1" "$port" "$home/data" "$unit" "$home/opened-up" || return 1
+  printf 'branch=%s\ncommit=%s\ncode=%s\nport=%s\ntime=%s\nwhen=%s\n' "$2" "${3:0:12}" "$1" "$port" "$(date +%s)" "$(date '+%Y-%m-%d %H:%M')" > "$home/shown.new" || return 1
+  printf '%s\n' "[Unit]" "Description=Preview of $name" "StartLimitIntervalSec=300" "StartLimitBurst=5" "" \
+    "[Service]" "ExecStart=/bin/bash \"${home//%/%%}/start\"" "MemoryMax=$memory" "Restart=on-failure" "RestartSec=5" "TimeoutStopSec=10" "" \
+    "[Install]" "WantedBy=default.target" > "$home/unit.new" || return 1
+  rm -rf -- "${home:?}/data.last" "${home:?}/data.copy"
+  : > "$home/swapping" || return 1
+  systemctl --user stop "$unit" 2>/dev/null
+  cp -a "$home/data" "$home/data.copy" && mv "$home/data.copy" "$home/data.last" || return 1
+  mv "$home/unit.new" "$UNITS/$unit" && mv "$home/start.new" "$home/start" && mv "$home/shown.new" "$home/shown" && restart
+}
+put_back() { # the files and data from before the switch, with nothing running. The *.last copies stay, so it can run again
+  systemctl --user stop "$unit" 2>/dev/null
+  cp "$home/unit.last" "$UNITS/$unit" && cp "$home/start.last" "$home/start" && cp "$home/shown.last" "$home/shown" || return 1
+  [ -d "$home/data.last" ] || return 0
+  rm -rf -- "${home:?}/data.copy"
+  cp -a "$home/data.last" "$home/data.copy" || return 1
+  rm -rf -- "${home:?}/data"
+  mv "$home/data.copy" "$home/data"
+}
+finish_swap() {
+  rm -f -- "${home:?}/swapping"
+  rm -rf -- "${home:?}/data.last" "${home:?}/data.copy"
+}
+not_put_back() { # the backup and the "swapping" mark stay, so the next run can finish it
+  echo "NOT SHOWN  the version from before could not be put back, probably because the disk is full. Nothing is up, and its data is safe in $home/data.last. Make room, then run this again."
+  exit 1
+}
+swap_back() { # 0 once what was up before is up again, 1 when nothing was or it does not open
+  if [ ! -e "$home/swapping" ]; then # it failed before anything changed
+    [ -n "$(kept code)" ] && answers "$(kept port)" "$unit"
+    return
+  fi
+  put_back || not_put_back
+  if [ -z "$(kept code)" ]; then
+    systemctl --user disable --now --quiet "$unit" 2>/dev/null
+    finish_swap
+    return 1
+  fi
+  restart && answers "$(kept port)" "$unit" && finish_swap
+}
+recover() {
+  [ -e "$home/swapping" ] || return 0
+  keep_private
+  if swap_back; then echo "note  the last switch was cut off, so $(kept branch) was put back first"
+  elif [ -e "$home/swapping" ]; then
+    echo "note  the last switch was cut off, and $(kept branch) does not open any more"
+    finish_swap
+  fi
+}
+drop() { # a code folder this script made; anything git will not remove stays
+  case "$1" in "$home"/code-*) ;; *) return ;; esac
+  [ -d "$1" ] || return
+  git -C "$folder" worktree remove --force "$1" || echo "note  $1 could not be removed"
+}
+sweep() { # copies left by a run that was cut off, and the trial data and launchers beside them
+  local item
+  for item in "$home"/code-*; do
+    [ -e "$item" ] || continue
+    case "$item" in "$1" | "$2") ;; *.data) rm -rf -- "${home:?}/${item##*/}" ;; *.start) rm -f -- "${home:?}/${item##*/}" ;; *) drop "$item" ;; esac
+  done
+}
+kept() { sed -n "s/^$1=//p" "$home/shown" 2>/dev/null; }
+hold() {
+  mkdir -p "$home/data" || setup_error "$home cannot be made"
+  exec 9> "$home/lock"
+  flock -n 9 || { echo "NOT SHOWN  another thread is changing this preview right now. Try again in a minute."; exit 1; }
+}
+
+show() {
+  local branch="$1" replace="$2" commit remote="" held="" old_code new_code log node target address code
+  git -C "$folder" rev-parse --git-dir >/dev/null 2>&1 || setup_error "$folder is not a project with a history"
+  hold
+  recover
+  log="$home/build.log"
+  git -C "$folder" fetch -q origin >/dev/null 2>&1 || echo "note  GitHub could not be reached, so this uses what is on this machine"
+  commit="$(git -C "$folder" rev-parse -q --verify "refs/heads/$branch^{commit}")"
+  remote="$(git -C "$folder" rev-parse -q --verify "refs/remotes/origin/$branch^{commit}")"
+  if [ -z "$commit" ]; then commit="$remote"
+  elif [ -n "$remote" ] && git -C "$folder" merge-base --is-ancestor "$commit" "$remote"; then commit="$remote"
+  fi
+  [ -n "$commit" ] || { echo "NOT SHOWN  there is no branch $branch in $folder or on its GitHub copy"; exit 1; }
+
+  held="$(kept branch)"
+  if [ -n "$held" ] && [ "$held" != "$branch" ] && [ "$held" != main ] && [ -z "$replace" ] &&
+    [ $(($(date +%s) - $(kept time))) -lt 86400 ]; then
+    echo "NOT SHOWN  $held is up since $(kept when), and someone may still be looking at it. Ask the person, then add --replace."
+    exit 1
+  fi
+  if [ -n "$(kept port)" ] && [ "$(kept port)" != "$port" ]; then
+    setup_error "the preview is up on port $(kept port), and previews/$name now says $port. Put $(kept port) back, run preview stop $name, then change it."
+  fi
+  if ! systemctl --user is-active --quiet "$unit" && taken "$port"; then
+    setup_error "something else on this machine uses port $port. Give this project another in previews/$name."
+  fi
+  case "$(exposure)" in
+    public)
+      systemctl --user disable --now --quiet "$unit" 2>/dev/null
+      setup_error "Tailscale Funnel is on, so this machine is open to the internet, and no preview of $name is up. Turn it off first: tailscale funnel reset" ;;
+    unknown) setup_error "Tailscale did not say whether this machine is open to the internet, so nothing was changed" ;;
+  esac
+  target="$(served_to "$port")"
+  case "$target" in '' | "http://127.0.0.1:$port") ;; *) setup_error "the address with port $port already shows $target. Give this project another in previews/$name." ;; esac
+
+  old_code="$(kept code)"
+  new_code="$home/code-${commit:0:12}-$(date +%s)"
+  git -C "$folder" worktree add -q --detach "$new_code" "$commit" 2> "$log" ||
+    { echo "NOT SHOWN  a copy of $branch could not be made: $(tail -n 1 "$log")"; exit 1; }
+  if [ -n "$setup" ] && ! (cd "$new_code" && PREVIEW=1 bash -c "$setup") 9>&- >> "$log" 2>&1 < /dev/null; then
+    drop "$new_code"
+    echo "NOT SHOWN  setup failed on $branch: $(tail -n 1 "$log") (all of it: $log)"
+    exit 1
+  fi
+  if [ -n "$seed" ] && [ ! -e "$home/seeded" ]; then
+    (cd "$new_code" && PREVIEW=1 PREVIEW_DATA="$home/data" bash -c "$seed") 9>&- >> "$log" 2>&1 < /dev/null ||
+      { drop "$new_code"; echo "NOT SHOWN  the made-up data could not be made: $(tail -n 1 "$log") (all of it: $log)"; exit 1; }
+    : > "$home/seeded"
+  fi
+
+  if ! try_out "$new_code"; then
+    sweep "$old_code" ""
+    echo "NOT SHOWN  $branch $why. ${held:-Nothing} is still what is up (more: $log)"
+    exit 1
+  fi
+  if ! swap_in "$new_code" "$branch" "$commit" || ! answers "$port" "$unit"; then
+    journalctl --user -u "$unit" -n 40 --no-pager >> "$log" 2>/dev/null
+    if swap_back; then
+      sweep "$old_code" ""
+      keep_private
+      echo "NOT SHOWN  $branch opened when tried but not at its address (why: $log). $held is back up."
+    else
+      systemctl --user disable --now --quiet "$unit"
+      finish_swap
+      sweep "$old_code" ""
+      echo "NOT SHOWN  $branch opened when tried but not at its address (why: $log). Nothing is up now."
+    fi
+    exit 1
+  fi
+  finish_swap
+  sweep "$new_code" ""
+  keep_private
+  echo "$branch  $(git -C "$folder" log -1 --format='%h %s' "$commit")"
+
+  node="$(node_name)"
+  if [ -z "$node" ]; then
+    echo "HERE ONLY  http://localhost:$port  Tailscale is not signed in on this machine"
+    exit 3
+  fi
+  [ -n "$target" ] || ts serve --bg --yes --https="$port" "http://127.0.0.1:$port" >/dev/null
+  if [ "$(served_to "$port")" != "http://127.0.0.1:$port" ]; then
+    echo "HERE ONLY  http://localhost:$port  Tailscale did not share it. HTTPS certificates may be off: the person turns them on at the Tailscale admin page, under DNS."
+    exit 3
+  fi
+  keep_private
+  address="$(ts status --json | jq -r '.Self.TailscaleIPs[0] // empty')"
+  code="$(curl -s -o /dev/null --max-time 60 -w '%{http_code}' --resolve "$node:$port:$address" "https://$node:$port/")"
+  case "$code" in
+    [23]??) ;;
+    *) echo "HERE ONLY  http://localhost:$port  https://$node:$port is set up but does not open yet. The first time, its certificate can take a minute: run this again."; exit 3 ;;
+  esac
+  echo "SHOWING  https://$node:$port"
+}
+
+status() {
+  local file node url any=""
+  for file in "$KIT"/previews/*; do
+    name_ok "${file##*/}" && [ -f "$file" ] || continue
+    any=1
+    (load "${file##*/}") || continue
+    load "${file##*/}"
+    if [ -e "$home/swapping" ]; then echo "$name  a switch is under way or was cut off; the next show or stop puts it right"; continue; fi
+    if ! systemctl --user is-active --quiet "$unit"; then
+      echo "$name  not running$([ -z "$(kept code)" ] || echo " (why: preview log $name)")"
+      continue
+    fi
+    node="$(node_name)"
+    if [ -n "$node" ] && [ "$(served_to "$port")" = "http://127.0.0.1:$port" ]; then url="https://$node:$port"
+    else url="here only, http://localhost:$port"; fi
+    echo "$name  $(kept branch) at $(kept commit), since $(kept when)  $url"
+  done
+  [ -n "$any" ] || echo "no project has a preview yet"
+  [ "$(exposure)" = private ] || echo "WARNING  Tailscale Funnel is on or could not be checked: previews may be open to the internet"
+}
+
+stop() {
+  local shown_port code
+  hold
+  if [ -e "$home/swapping" ]; then
+    put_back || not_put_back
+    finish_swap
+  fi
+  shown_port="$(kept port)" code="$(kept code)"
+  systemctl --user disable --now --quiet "$unit" 2>/dev/null
+  [ -n "$shown_port" ] || { echo "STOPPED  $name was not up. Its data is kept in $home/data"; return; }
+  [ "$(served_to "$shown_port")" != "http://127.0.0.1:$shown_port" ] || ts serve --yes --https="$shown_port" off >/dev/null
+  if taken "$shown_port"; then echo "STILL UP  something still answers on port $shown_port"; exit 1; fi
+  [ -z "$code" ] || drop "$code"
+  sweep "" ""
+  : > "$home/shown"
+  echo "STOPPED  $name. Its data is kept in $home/data"
+}
+
+case "${1:-}" in
+  show)
+    [ "$#" -eq 3 ] || { [ "$#" -eq 4 ] && [ "$4" = --replace ]; } || usage
+    git check-ref-format --branch "$3" >/dev/null 2>&1 || usage
+    load "$2"; show "$3" "${4:-}" ;;
+  status) [ "$#" -eq 1 ] || usage; status ;;
+  log) [ "$#" -eq 2 ] || usage; load "$2"; journalctl --user -u "$unit" -n 60 --no-pager ;;
+  stop) [ "$#" -eq 2 ] || usage; load "$2"; stop ;;
+  *) usage ;;
+esac

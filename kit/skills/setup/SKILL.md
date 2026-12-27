@@ -83,7 +83,9 @@ Then say: ask me anything about how this works. I answer from these files and sh
 
 ## 7. The stream project
 
-Offer the next step: making their stream its own project out of what you just found, the way `skills/stream-project/SKILL.md` says. It changes nothing in any app, so it can go on in this thread. If they would rather stop, the offer stands.
+If they use a second PC or a server, offer to set the machines up to work together first, the way `skills/fleet/SETUP.md` says.
+
+Then offer the next step: making their stream its own project out of what you just found, the way `skills/stream-project/SKILL.md` says. It changes nothing in any app, so it can go on in this thread. If they would rather stop, the offer stands.
 
 ## Done when
 

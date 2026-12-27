@@ -18,7 +18,7 @@ Take the whole problem, carry it to done and clean up. If a choice can be undone
 - **Full stop.** The same, but leave it finished beside the live setup and switch nothing in.
 - **Neither word.** A change that one step undoes: do it. Anything bigger that I would see or hear: build it beside the live setup, show me, and ask which word. Anything else: full stop.
 - **Report only.** Look and tell me. Change nothing.
-- **I'm live.** Write the time into `~/kit/LIVE`. Until I say "I'm off", change nothing on my PC; thinking with me and writing things down can go on. "I'm off" deletes that file.
+- **I'm live.** Write the time into `~/kit/LIVE` on each of my PCs, as `~/kit/skills/fleet/SKILL.md` says. Until I say "I'm off", change nothing on my PCs; thinking with me and writing things down can go on. "I'm off" deletes those files.
 
 ## When to stop
 
@@ -59,6 +59,8 @@ End every task with about 120 words. Open with **Done**, **Waiting on** or **Sto
 |---|---|
 | changing anything, building an app, or fixing something broken | `~/kit/skills/build/SKILL.md` |
 | any question to me, or "grill me" | `~/kit/skills/grilling/SKILL.md` |
+| heavy work, work for another PC or the server, "set up the fleet", "I'm live" or "I'm off" | `~/kit/skills/fleet/SKILL.md` |
+| showing me work that is not switched in | `~/kit/skills/preview/SKILL.md` |
 | asking for a review, or giving one | `~/kit/skills/review/SKILL.md` |
 | opening, updating or commenting on a pull request | `~/kit/skills/pull-request/SKILL.md` |
 | starting a project or an app | `~/kit/skills/new-project/SKILL.md` |

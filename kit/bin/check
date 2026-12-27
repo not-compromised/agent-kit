@@ -195,7 +195,7 @@ check_size "$KIT/CLAUDE.md" "$project_cap"
 
 for file in "$KIT"/CLAUDE.md "$KIT"/START-HERE.md "$KIT"/rig.md \
   "$KIT"/projects.md "$KIT"/changes/README.md "$KIT"/decisions/README.md \
-  "$KIT"/skills/*/SKILL.md "$KIT"/topics/*.md; do
+  "$KIT"/skills/*/*.md "$KIT"/topics/*.md; do
   [ -e "$file" ] && check_pointers "$file" "$KIT"
 done
 
@@ -210,8 +210,17 @@ while IFS= read -r line || [ -n "$line" ]; do
     fail "projects.md has a line not written as: - name | folder | what it is"
     continue
   fi
+  case "$folder" in '~/'*) folder="$HOME/${folder#'~/'}" ;; esac
   if [ ! -d "$folder" ]; then
-    fail "project $name: the folder $folder is not there"
+    case "$entry" in
+      *'(on: '*')'*)
+        where="${entry##*(on: }"; where="${where%%)*}"; here="$(hostname)"
+        case ", ${where,,}, " in
+          *", ${here,,}, "*) fail "project $name: the folder $folder is not there, and its line says it is on this machine, $here" ;;
+          *) ok "project $name is not on this machine, $here, only on: $where" ;;
+        esac ;;
+      *) fail "project $name: the folder $folder is not there. If it is on another machine only, end its line with (on: NAME), the name hostname prints there" ;;
+    esac
     continue
   fi
   if [ ! -e "$folder/CLAUDE.md" ]; then
