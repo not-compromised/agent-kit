@@ -39,6 +39,7 @@ cat > "$W/bin/systemctl" <<'FAKE_SYSTEMCTL'
 #!/usr/bin/env bash
 [ "$1" = --user ] && shift
 verb="$1"; shift
+case " $* " in *" --no-block "*) [ ! -e "$FAKE/no-bus" ] || exit 1 ;; esac
 now=""; unit=""
 quiet=""
 for a in "$@"; do case "$a" in --now) now=1 ;; --quiet) quiet=1 ;; -*) ;; *) unit="$a" ;; esac; done
@@ -74,6 +75,15 @@ case "${@: -1}" in
 esac
 FAKE_CURL
 sed -i "s|REAL_CURL|$(command -v curl)|" "$W/bin/curl"
+cat > "$W/bin/ss" <<'FAKE_SS'
+#!/usr/bin/env bash
+if [ -e "$FAKE/reloading" ]; then
+  n="$(cat "$FAKE/reloading")"; echo $((n + 1)) > "$FAKE/reloading"
+  [ $((n % 2)) = 0 ] || exit 0
+fi
+exec REAL_SS "$@"
+FAKE_SS
+sed -i "s|REAL_SS|$(command -v ss)|" "$W/bin/ss"
 cat > "$W/bin/journalctl" <<'FAKE_JOURNAL'
 #!/usr/bin/env bash
 while [ "$#" -gt 0 ]; do [ "$1" = -u ] && cat "$FAKE/$2.log"; shift; done
@@ -99,7 +109,7 @@ case "$*" in
 esac
 FAKE_TAILSCALE
 printf '#!/usr/bin/env bash\nexit 1\n' > "$W/bin/sudo"
-chmod +x "$W/bin/systemctl" "$W/bin/systemd-run" "$W/bin/curl" "$W/bin/journalctl" "$W/bin/tailscale" "$W/bin/sudo"
+chmod +x "$W/bin/systemctl" "$W/bin/systemd-run" "$W/bin/curl" "$W/bin/ss" "$W/bin/journalctl" "$W/bin/tailscale" "$W/bin/sudo"
 export PATH="$W/bin:$PATH"
 echo normal > "$FAKE/mode"
 echo '{}' > "$FAKE/serve"
@@ -255,10 +265,18 @@ preview status
 want "preview: status says where to read why" 0 "page  not running (why: preview log page)"
 preview log page
 want "preview: the log says it was stopped for that" 0 "others on the network could reach it"
+touch "$FAKE/no-bus"
+preview show page late --replace
+for _ in $(seq 150); do [ -z "$(ss -ltnH "sport = :$PORT")" ] && break; sleep 0.1; done
+timeout 3 bash "$HOME/previews/page/start" > /dev/null 2>&1; code=$?
+[ "$code" = 0 ] && ok "preview: when systemd cannot be asked it is stopped too, and a restart does not bring it back" || bad "preview: restarted after a stop" "$code"
+rm -f "$FAKE/no-bus"
 preview show page feat/new --replace
 want "preview: the next version comes up as usual" 0 "SHOWING"
-sleep 5
-[ "$(page "")" = third ] && ok "preview: a page that stays on this machine is left running" || bad "preview: left running" "$(page "")"
+echo 0 > "$FAKE/reloading"
+sleep 7
+rm -f "$FAKE/reloading"
+[ "$(page "")" = third ] && ok "preview: a page that stays on this machine is left running, also while it reloads" || bad "preview: left running" "$(page "")"
 printf '{"Web":{"server.example.ts.net:%s":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:3773"}}}}}\n' "$PORT" > "$FAKE/serve"
 preview show page feat/new
 want "preview: an address that shows something else is not taken over" 2 "already shows http://127.0.0.1:3773"

@@ -53,16 +53,17 @@ keep_private() { # after anything starts: takes it down again unless it is certa
   echo "NOT SHOWN  Tailscale Funnel is on, or Tailscale did not say whether it is, so the preview was taken down. Run: tailscale funnel reset. Then show it again."
   exit 1
 }
-only_here() { # port: 0 when it listens on this machine's own loopback address and nowhere else
+only_here() { # port: 0 when it listens on this machine's own loopback address and nowhere else, 2 when nothing listens
   local sockets
-  sockets="$(ss -ltnH "sport = :$1")" && [ -n "$sockets" ] || return 1
+  sockets="$(ss -ltnH "sport = :$1")" || return 1
+  [ -n "$sockets" ] || return 2
   ! printf '%s\n' "$sockets" | awk '{ print $4 }' | grep -qvE '^(127\.[0-9.]+|\[::1\]|\[::ffff:127\.[0-9.]+\]):[0-9]+$'
 }
-guard() { # port unit: runs beside a standing page for as long as it is up, since a page can open to the network later on
-  local sockets
+guard() { # port unit mark: runs beside a standing page for as long as it is up, since a page can open to the network later on
   while sleep 2 && kill -0 "$$" 2>/dev/null; do
-    sockets="$(ss -ltnH "sport = :$1")" && [ -z "$sockets" ] && continue
-    only_here "$1" && continue
+    only_here "$1"
+    case "$?" in 0 | 2) continue ;; esac
+    : > "$3" # its launcher does not start again while this is there
     echo "STOPPED  others on the network could reach it, or that could not be checked. Its run command has to listen on \$HOST and nothing else"
     systemctl --user stop --no-block "$2" || kill -KILL "$$"
   done
@@ -106,15 +107,16 @@ load() {
   done
   case "${memory:=1500M}" in *[!0-9MG]* | [MG]*) setup_error "memory=$memory in previews/$1 is not a size such as 1500M" ;; esac
 }
-launcher() { # file code-folder port data-folder [unit to guard]
+launcher() { # file code-folder port data-folder [unit to guard, and the mark that it was stopped]
   {
     printf '#!/usr/bin/env bash\ncd %q || exit 1\n' "$2"
     printf 'export PATH=%q HOST=127.0.0.1 PORT=%q PREVIEW=1 PREVIEW_DATA=%q\n' "$PATH" "$3" "$4"
-    [ -z "${5:-}" ] || { declare -f only_here guard; printf '(guard %q %q &)\n' "$3" "$5"; }
+    [ -z "${5:-}" ] || { declare -f only_here guard; printf '[ ! -e %q ] || exit 0\n(guard %q %q %q &)\n' "$6" "$3" "$5" "$6"; }
     printf '%s\n' "$run"
   } > "$1"
 }
 restart() {
+  rm -f -- "${home:?}/opened-up"
   systemctl --user daemon-reload && systemctl --user enable --quiet "$unit" || return 1
   systemctl --user reset-failed "$unit" 2>/dev/null
   systemctl --user restart "$unit" 9>&-
@@ -139,7 +141,7 @@ swap_in() { # code-folder branch commit
   mkdir -p "$UNITS" || return 1
   touch "$UNITS/$unit" "$home/start" "$home/shown"
   cp "$UNITS/$unit" "$home/unit.last" && cp "$home/start" "$home/start.last" && cp "$home/shown" "$home/shown.last" || return 1
-  launcher "$home/start.new" "$1" "$port" "$home/data" "$unit" || return 1
+  launcher "$home/start.new" "$1" "$port" "$home/data" "$unit" "$home/opened-up" || return 1
   printf 'branch=%s\ncommit=%s\ncode=%s\nport=%s\ntime=%s\nwhen=%s\n' "$2" "${3:0:12}" "$1" "$port" "$(date +%s)" "$(date '+%Y-%m-%d %H:%M')" > "$home/shown.new" || return 1
   printf '%s\n' "[Unit]" "Description=Preview of $name" "StartLimitIntervalSec=300" "StartLimitBurst=5" "" \
     "[Service]" "ExecStart=/bin/bash \"${home//%/%%}/start\"" "MemoryMax=$memory" "Restart=on-failure" "RestartSec=5" "TimeoutStopSec=10" "" \
